@@ -133,7 +133,7 @@ CASES = [
     ("enemy_floors_patch-ten", "enemy_floors_patch", f"{EX}/gameplay/enemies/floors.patch.json", "floors.patch.json", setin(["dungeons", 0, "floors", "2"], ["vanilla:cave_bat"] * 10), "is too long"),
     ("enemy_floors_patch-floor", "enemy_floors_patch", f"{EX}/gameplay/enemies/floors.patch.json", "floors.patch.json", lambda d: d["dungeons"][0]["floors"].update({"16": []}), "floor 16 is not one from 1 to 15"),
     # UI scenes and themes
-    ("ui_scene-type", "ui_scene", f"{EX}/gameplay/ui/scenes/example.board.json", "example.board.json", text_edit('"type": "vbox"', '"type": "column"'), '"column" is not one of the 24 values'),
+    ("ui_scene-type", "ui_scene", f"{EX}/gameplay/ui/scenes/example.board.json", "example.board.json", text_edit('"type": "vbox"', '"type": "column"'), '"column" is not one of the 25 values'),
     ("ui_scene-own", "ui_scene", f"{EX}/gameplay/ui/scenes/example.board.json", "game.board.json", text_edit('"id": "example:board"', '"id": "game:board"'), "one of the game's own screens"),
     ("ui_theme-colour", "ui_theme", f"{EX}/gameplay/ui/themes/example.dark.json", "example.dark.json", text_edit('"font_color": "gold"', '"font_color": "purple"'), "purple"),
     ("quest-game-flag", "quest", f"{EX}/gameplay/quests/chronicle.bait_shop.json", "chronicle.bait_shop.json", text_edit('{ "set_game_flag": 300 }', '{ "set_game_flag": 8192 }'), "8192 is greater than the maximum of 8191"),

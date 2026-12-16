@@ -2,6 +2,10 @@
 
 #include "common.h"
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -39,10 +43,8 @@ public:
      */
     void Draw();
 
-    /**
-     * Draws the corner-map marks of the items lying on the floor.
-     */
-    void MapSymbolDraw();
+    /** The values of the minimap (game:minimap) that are the items': where each lies on the floor. */
+    void SetMapSymbols(ui::node::ScreenValues &values) const;
 
     /**
      * Takes the first pending pickup event, returning its item number or -1.

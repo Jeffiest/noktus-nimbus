@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_gauge",
+  "root": {
+    "type": "control", "name": "weapon_gauge", "position": [40, 428],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "full", "picture": "retail:wepready", "region": [0, 0, 128, 28], "expand": true, "call": "plain", "position": [0, 0], "size": [128, 28],
+        "bind": { "visible": "is_full" } },
+      { "type": "texture_rect", "name": "lit", "picture": "retail:wepready", "region": [0, 28, 128, 28], "expand": true, "call": "plain", "position": [0, 0], "size": [128, 28],
+        "bind": { "visible": "is_lit" } },
+      { "type": "texture_rect", "name": "spent", "picture": "retail:wepready", "region": [0, 84, 128, 28], "expand": true, "call": "plain", "position": [0, 0], "size": [128, 28],
+        "bind": { "visible": "is_charging" } },
+      { "type": "texture_rect", "name": "charge", "picture": "retail:wepready", "region": [26, 56, 100, 28], "expand": true, "call": "plain", "position": [26, 0], "size": [100, 28],
+        "bind": { "visible": "has_charge", "rect": "charge", "region": "charge_region" } }
+    ]
+  }
+}

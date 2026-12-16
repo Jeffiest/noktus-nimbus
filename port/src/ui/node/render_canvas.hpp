@@ -69,6 +69,7 @@ public:
     void DrawRectBox(const Rect2 &rect, const Color &color) override;
     void DrawTexture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color) override;
     void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) override;
+    void DrawTiles(const TextureRef &texture, std::span<const Tile> tiles, SpriteCall call) override;
     void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override;
     void DrawTextureTurned(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, const Turn &turn) override;
     void DrawQuads(const TextureRef &texture, std::span<const QuadVertex> vertices) override;
@@ -82,6 +83,7 @@ private:
     void DrawPicture(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours, Call call);
     void ApplyClip() const;
 
+    game::CTexture      *m_found = nullptr; /**< While many pieces of one picture are drawn: the game's texture it was found as. */
     std::optional<Rect2> m_outer;  /**< The clip set when it was made. */
     std::vector<Rect2>   m_clips;  /**< Each clip as pushed, already within the one before it. */
 };

@@ -31,6 +31,7 @@
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "mathutil.hpp"
+#include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_tree.hpp"
 #include "mglib.hpp"
@@ -96,17 +97,6 @@ int healingSpeed_flg;
  * Phase of the low-life warning pulse.
  */
 float statusAlarmCounter;
-
-using StatusColorRgba = std::array<u8, 4>;
-
-StatusColorRgba statusRGBColor_life;     /**< Life bar above a fifth full. */
-StatusColorRgba statusRGBColor_weapon;   /**< Weapon bar above a fifth full. */
-StatusColorRgba statusRGBColor_30;       /**< Bar above 15% and at most a fifth full. */
-StatusColorRgba statusRGBColor_15;       /**< Bar at most 15% full; its alpha pulses. */
-StatusColorRgba statusRGBColor_life_2;   /**< Second colour of a life bar above a fifth full. */
-StatusColorRgba statusRGBColor_weapon_2; /**< Second colour of a weapon bar above a fifth full. */
-StatusColorRgba statusRGBColor_30_2;     /**< Second colour of a bar above 15% and at most a fifth full. */
-StatusColorRgba statusRGBColor_15_2;     /**< Second colour of a bar at most 15% full. */
 
 /**
  * Steps since poison last took its toll.
@@ -415,44 +405,9 @@ float SetBattleStyle(int map_no, int preserve_bgm) {
     return nearest;
 }
 
-int AddValuePrint(ui::node::Control &parent, int x, int y, int value, int palette, unsigned char alpha) {
-    CTexture *texture = TexManager.GetTexture("stayframe", -1);
-    const int source_y = (palette * 12) + 0xB0;
-    int       hundreds_shown = 0;
-    int       digit = value / 100;
-
-    if (digit > 0) {
-        AddMenuSpritePlain(parent, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
-        value -= digit * 100;
-        x += 12;
-        hundreds_shown++;
-    }
-
-    digit = value / 10;
-    AddMenuSpritePlain(parent, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
-    digit = value % 10;
-    AddMenuSpritePlain(parent, texture, CRect_i_(x + 12, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
-    return hundreds_shown + 2;
-}
-
-int ValuePrint(int x, int y, int value, int palette, unsigned char alpha) {
-    int shown = 0;
-    DrawMenuTree([&](ui::node::Control &parent) { shown = AddValuePrint(parent, x, y, value, palette, alpha); });
-    return shown;
-}
-
 void BtStatusAlarmInit() {
     statusAlarmRate = 128;
     statusAlarmCounter = 0.0f;
-
-    statusRGBColor_life = {0x40, 0xC1, 0x82, 0x80};
-    statusRGBColor_weapon = {0xFF, 0x80, 0x00, 0x80};
-    statusRGBColor_30 = {0xFF, 0x00, 0xC6, 0x80};
-    statusRGBColor_15 = {0xFF, 0x00, 0x00, 0x80};
-    statusRGBColor_life_2 = {0x00, 0x81, 0xFF, 0x80};
-    statusRGBColor_weapon_2 = {0xFF, 0x20, 0x00, 0x80};
-    statusRGBColor_30_2 = {0x3F, 0x00, 0x31, 0x80};
-    statusRGBColor_15_2 = {0x3F, 0x00, 0x00, 0x80};
 }
 
 void BtStatusAlarmAnime() {
@@ -463,45 +418,61 @@ void BtStatusAlarmAnime() {
     }
 
     statusAlarmRate = 192 - static_cast<int>(2.0f * (64.0f * std::sin(statusAlarmCounter)));
-    statusRGBColor_15[3] = static_cast<u8>(192 - static_cast<int>(2.0f * (64.0f * std::sin(statusAlarmCounter))));
-}
-
-u8 *BtGetStatusPal(int bar, float max, float value) {
-    if (!(value <= 0.2f * max)) {
-        return bar == 0 ? statusRGBColor_life.data() : statusRGBColor_weapon.data();
-    }
-
-    if (value <= 0.3f * max && !(value <= 0.15f * max)) {
-        return statusRGBColor_30.data();
-    }
-
-    return statusRGBColor_15.data();
-}
-
-u8 *BtGetStatusPal2(int bar, float max, float value) {
-    if (!(value <= 0.2f * max)) {
-        return bar == 0 ? statusRGBColor_life_2.data() : statusRGBColor_weapon_2.data();
-    }
-
-    if (value <= 0.3f * max && !(value <= 0.15f * max)) {
-        return statusRGBColor_30_2.data();
-    }
-
-    return statusRGBColor_15_2.data();
 }
 
 namespace {
 
-// Fills a status bar's trough: the frame is `cells` four-pixel columns from x 0x30, and the trough
-// runs from the left cap's fourth column to the right cap's second on the frame's rows 4 to 10.
-void AddStatusBarFill(ui::node::Control &parent, int frame_y, int cells, float value, float max, spRGBA *left, spRGBA *right) {
-    const int trough = cells * 4 - 5;
-    const int length = std::clamp(static_cast<int>(static_cast<float>(trough) * value / max), 0, trough);
+// The values of a number of the HUD's (game:hud_number): its tens and ones always, its hundreds where it has any. Gives how many digits it shows.
+int SetHudNumber(ui::node::ScreenValues &values, const std::string &under, int value) {
+    const int hundreds = value / 100;
+    const int rest = hundreds > 0 ? value - hundreds * 100 : value;
+    values.Set(under + "has_hundreds", hundreds > 0);
+    values.Set(under + "hundreds", static_cast<double>(hundreds));
+    values.Set(under + "rest", ui::node::Vec2{hundreds > 0 ? 12.0f : 0.0f, 0.0f});
+    values.Set(under + "tens", static_cast<double>(rest / 10));
+    values.Set(under + "ones", static_cast<double>(rest % 10));
+    return hundreds > 0 ? 3 : 2;
+}
 
-    AddMenuGradation(parent, CRect_i_(0x33, frame_y + 4, length, 7), *left, *right, *left, *right);
+// Which of a gauge's colours shows, by how full it is.
+const char *HudGaugeColour(const HudGauge &gauge) {
+    if (!(gauge.now <= 0.2f * gauge.most)) {
+        return gauge.life ? "well" : "whole";
+    }
+
+    return gauge.now <= 0.3f * gauge.most && !(gauge.now <= 0.15f * gauge.most) ? "low" : "critical";
 }
 
 } // namespace
+
+void SetHudGauge(ui::node::ScreenValues &values, const std::string &under, const HudGauge &gauge) {
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(gauge.alpha)));
+    values.Set(under + "columns", static_cast<double>(std::max(gauge.columns - 2, 0) * 4));
+    values.Set(under + "end", ui::node::Vec2{static_cast<float>((gauge.columns - 1) * 4), 0.0f});
+
+    // The trough runs from the left cap's fourth column to the right cap's second on the frame's rows 4 to 10.
+    const int trough = gauge.columns * 4 - 5;
+    values.Set(under + "fill", static_cast<double>(gauge.now > 0.0f ? std::clamp(static_cast<int>(static_cast<float>(trough) * gauge.now / gauge.most), 0, trough) : 0));
+    const std::string_view colour = HudGaugeColour(gauge);
+    for (const char *name : {"well", "whole", "low", "critical"}) {
+        values.Set(under + name, gauge.now > 0.0f && colour == name);
+    }
+    values.Set(under + "blink", ui::node::Color{1.0f, 0.0f, 0.0f, MenuAlpha(gauge.blink)});
+
+    // A box of nothing is drawn a column back from its edge, as the game's fill box draws one of less than nothing.
+    const auto box = [&](int width) {
+        return ui::node::Rect2{width < 0 ? static_cast<float>(width) : 0.0f, static_cast<float>(gauge.experience_y), static_cast<float>(std::abs(width)), 2.0f};
+    };
+    values.Set(under + "has_experience", !gauge.life);
+    values.Set(under + "track", box(gauge.track));
+    values.Set(under + "has_gained", gauge.has_gained);
+    values.Set(under + "gained", box(gauge.gained));
+
+    values.Set(under + "numbers", ui::node::Vec2{static_cast<float>((gauge.columns - 1) * 4 + 8), 7.0f});
+    const int digits = SetHudNumber(values, under + "now.", gauge.shown);
+    values.Set(under + "after", ui::node::Vec2{static_cast<float>(digits * 10), 0.0f});
+    SetHudNumber(values, under + "most.", static_cast<int>(gauge.most));
+}
 
 void topStatusInfo(int y, int selected_item, int floor) {
     // The bars touch the frame's top only as the HUD slides in from above it, which isn't a reach for the window's edge.
@@ -521,140 +492,41 @@ void topStatusInfo(int y, int selected_item, int floor) {
         return;
     }
 
-    ui::node::Root     root;
-    ui::node::Control &parent = root.Content();
+    static ui::node::GameScreen screen("game:dungeon_hud");
+    ui::node::ScreenValues     &values = screen.Values();
+    const auto                  alarm = [](bool low) { return low ? static_cast<int>(static_cast<u8>(statusAlarmRate)) : 0x80; };
 
     y -= 10;
-    y += BtActStatus.hud_shake_y;
-    CTexture *icons = TexManager.GetTexture(const_cast<char *>("itempack"), -1);
-    CTexture *frame = TexManager.GetTexture(const_cast<char *>("stayframe"), -1);
+    values.Set("top", ui::node::Vec2{0.0f, static_cast<float>(y + BtActStatus.hud_shake_y)});
 
-    float life = UserStatus->hp[chara];
-    float life_max = UserStatus->max_hp[chara];
-    int   length = static_cast<int>(0.74f * life_max);
-
-    length = std::max(length, 2);
-
-    int cells = (length >> 2) + 1;
-
-    cells = std::max(cells, 2);
-
-    int alpha = 0x80;
-
-    if (life <= 0.2f * life_max) {
-        alpha = statusAlarmRate;
-    }
-
-    auto *upper = reinterpret_cast<spRGBA *>(BtGetStatusPal(0, life_max, life));
-    auto *lower = reinterpret_cast<spRGBA *>(BtGetStatusPal2(0, life_max, life));
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x30, y, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
-
-    for (int i = 0; i < cells - 2; i++) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(i * 4 + 0x34, y, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
-    }
-
-    AddMenuSpritePlain(parent, icons, CRect_i_((cells - 1) * 4 + 0x30, y, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
-
-    if (life > 0.0f) {
-        AddStatusBarFill(parent, y, cells, life, life_max, upper, lower);
-    }
-
-    cells = (cells - 1) * 4 + 0x38;
-    cells += AddValuePrint(parent, cells, y + 7, static_cast<int>(life), 0, alpha) * 10;
-    AddMenuSpritePlain(parent, frame, CRect_i_(cells, y + 7, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), static_cast<unsigned char>(alpha));
-    AddValuePrint(parent, cells + 10, y + 7, static_cast<int>(life_max), 0, alpha);
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y, 0x10, 0x10), CRect_i_(0x40, 0xA0, 0x10, 0x10), static_cast<unsigned char>(alpha));
+    const float life = UserStatus->hp[chara];
+    const float life_max = UserStatus->max_hp[chara];
+    SetHudGauge(values, "hp.",
+                {.life = true, .now = life, .most = life_max, .shown = static_cast<int>(life), .columns = std::max((std::max(static_cast<int>(0.74f * life_max), 2) >> 2) + 1, 2),
+                 .alpha = alarm(life <= 0.2f * life_max), .blink = statusAlarmRate});
 
     WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara][weapon_slot];
-    float        durability_max = weapon->durability;
-    float        durability = weapon->durability_f;
-    float        bar = 1.4949495f * durability_max;
-    length = static_cast<int>(bar);
+    const float  durability_max = weapon->durability;
+    const float  durability = weapon->durability_f;
+    const int    width = static_cast<int>(1.4949495f * durability_max);
+    const int    exp_max = GetWeaponMaxExp(weapon);
+    const int    top = y + BtActStatus.hud_shake_y;
+    SetHudGauge(values, "weapon.",
+                {.now = durability, .most = durability_max, .shown = GetDispVolumeForFloat(durability), .columns = std::max((std::max(width, 2) >> 2) + 2, 2),
+                 .alpha = alarm(durability <= 0.2f * durability_max), .blink = statusAlarmRate, .track = width - 1,
+                 .gained = static_cast<int>(static_cast<float>(weapon->experience) * (static_cast<float>(width) / static_cast<float>(exp_max))) - 1,
+                 .experience_y = ((top + 0x1F) >> 1) * 2 - (top + 0x11), .has_gained = weapon->experience > 0});
 
-    length = std::max(length, 2);
-
-    cells = (length >> 2) + 2;
-
-    cells = std::max(cells, 2);
-
-    alpha = 0x80;
-
-    if (durability <= 0.2f * durability_max) {
-        alpha = statusAlarmRate;
-    }
-
-    upper = reinterpret_cast<spRGBA *>(BtGetStatusPal(1, durability_max, durability));
-    lower = reinterpret_cast<spRGBA *>(BtGetStatusPal2(1, durability_max, durability));
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x30, y + 0x11, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
-
-    for (int i = 0; i < cells - 2; i++) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(i * 4 + 0x34, y + 0x11, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
-    }
-
-    AddMenuSpritePlain(parent, icons, CRect_i_((cells - 1) * 4 + 0x30, y + 0x11, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
-
-    if (durability > 0.0f) {
-        AddStatusBarFill(parent, y + 0x11, cells, durability, durability_max, upper, lower);
-    }
-
-    int exp_max = GetWeaponMaxExp(weapon);
-    int width = static_cast<int>(bar);
-    AddMenuBox(parent, CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (width - 1) * 16, 0x10), 0x40, 0x40, 0x40, alpha);
-
-    if (weapon->experience > 0) {
-        int filled = static_cast<int>(static_cast<float>(weapon->experience) * (static_cast<float>(width) / static_cast<float>(exp_max)));
-        AddMenuBox(parent, CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (filled - 1) * 16, 0x10), 0, 0xA2, 0xFF, alpha);
-    }
-
-    cells = (cells - 1) * 4 + 0x38;
-    int shown = static_cast<int>(durability);
-
-    if (durability - static_cast<float>(shown) > 0.0f) {
-        shown++;
-    }
-
-    cells += AddValuePrint(parent, cells, y + 0x18, shown, 0, alpha) * 10;
-    AddMenuSpritePlain(parent, frame, CRect_i_(cells, y + 0x18, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), static_cast<unsigned char>(alpha));
-    AddValuePrint(parent, cells + 10, y + 0x18, static_cast<int>(durability_max), 0, alpha);
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y + 0x10, 0x10, 0x10), CRect_i_(0x40, 0xB0, 0x10, 0x10), static_cast<unsigned char>(alpha));
-
-    float water_max = UserStatus->water_max[chara];
-    float water = UserStatus->water_now[chara];
-    alpha = 0x80;
-
-    if (water < 0.15f * water_max) {
-        alpha = statusAlarmRate;
-    }
-
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x84, 0x12, 0x14), static_cast<unsigned char>(alpha));
-    int drops = static_cast<int>(water_max) / 10;
-
-    for (cells = 0; cells < drops; cells++) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(cells * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x98, 0x12, 0x14), static_cast<unsigned char>(alpha));
-    }
-
-    if (static_cast<int>(water_max) % 10 != 0) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(drops * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0xAC, 0x18, 0x14), static_cast<unsigned char>(alpha));
-    }
-
-    int full_drops = static_cast<int>(water) / 10;
-
-    for (cells = 0; cells < full_drops; cells++) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(cells * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(0, 0x48, 0x10, 0x14), static_cast<unsigned char>(0x50));
-    }
-
-    int leftover = static_cast<int>(water) % 10;
-
-    if (leftover != 0) {
-        const int drop_u = (3 - static_cast<int>(static_cast<float>(leftover) / 2.5f)) * 16;
-        AddMenuSpritePlain(parent, icons, CRect_i_(full_drops * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(drop_u, 0x48, 0x10, 0x14), static_cast<unsigned char>(0x50));
-    }
-
-    static float popupYRate = -PI;
-    popupYRate += 0.20943952f;
-
-    if (!(popupYRate < PI)) {
-        popupYRate -= TWO_PI;
+    const float water_max = UserStatus->water_max[chara];
+    const int   water = static_cast<int>(UserStatus->water_now[chara]);
+    const int   places = static_cast<int>(water_max) / 10;
+    values.Set("thirst", static_cast<double>(MenuAlpha(alarm(UserStatus->water_now[chara] < 0.15f * water_max))));
+    values.Set("drops", static_cast<double>(places));
+    values.Set("has_part", static_cast<int>(water_max) % 10 != 0);
+    values.Set("part", ui::node::Vec2{static_cast<float>(places * 18 + 18), 0.0f});
+    values.Set("held", static_cast<double>(water / 10 + (water % 10 != 0 ? 1 : 0)));
+    for (int i = 0; i < std::min(water / 10 + 1, 32); i++) {
+        values.Set(std::format("held.{}.gone", i), i < water / 10 ? 0.0 : static_cast<double>(3 - static_cast<int>(static_cast<float>(water % 10) / 2.5f)));
     }
 
     static float popupRGBRate = -PI;
@@ -664,92 +536,40 @@ void topStatusInfo(int y, int selected_item, int floor) {
         popupRGBRate -= PI;
     }
 
-    ITEM_PACK *pack = &UserStatus->item_pack;
-
+    const ITEM_PACK *pack = &UserStatus->item_pack;
+    values.Set("items", 3.0);
     for (int i = 0; i < 3; i++) {
-        int bob = 0;
-        int glow = 0;
-
-        if (BtBySpeedFlag != 0 && pack->quick_item_slot[i] == ITEM_UNUSED_156) {
-            glow = static_cast<int>(64.0f * std::sin(popupRGBRate)) + 0x3F;
-            bob = 0;
-        }
-
-        AddMenuSpritePlain(parent, icons, CRect_i_(i * 40 + 0x126, y + 2, 0x24, 0x24), CRect_i_(0x24, 0x5C, 0x24, 0x24), static_cast<unsigned char>(glow + 0x80));
-
-        if (pack->quick_item_slot[i] != -1) {
-            AddMenuSpritePlain(parent, icons, CRect_i_(i * 40 + 0x128, y + 4 + bob, 0x1F, 0x1F), CRect_i_((i << 5) + 0x20, 0, 0x1F, 0x1F), 0x80);
-
-            if (pack->quick_item_qty[i] > 1) {
-                int tens = pack->quick_item_qty[i] / 10;
-
-                if (tens > 0) {
-                    AddMenuSpritePlain(parent, frame, CRect_i_(i * 40 + 0x12F, y + 0x17, 0xC, 0xC), CRect_i_(tens * 12, 0xD4, 0xC, 0xC), 0x80);
-                }
-
-                AddMenuSpritePlain(parent, frame, CRect_i_(i * 40 + 0x13B, y + 0x17, 0xC, 0xC), CRect_i_(pack->quick_item_qty[i] % 10 * 12, 0xD4, 0xC, 0xC), 0x80);
-            }
-        }
+        const std::string item = std::format("items.{}.", i);
+        const int         held = pack->quick_item_qty[i];
+        const bool        has_item = pack->quick_item_slot[i] != -1;
+        const int         glow = BtBySpeedFlag != 0 && pack->quick_item_slot[i] == ITEM_UNUSED_156 ? static_cast<int>(64.0f * std::sin(popupRGBRate)) + 0x3F : 0;
+        values.Set(item + "glow", static_cast<double>(MenuAlpha(static_cast<u8>(glow + 0x80))));
+        values.Set(item + "slot", static_cast<double>(i));
+        values.Set(item + "has_item", has_item);
+        values.Set(item + "has_count", has_item && held > 1);
+        values.Set(item + "has_tens", has_item && held > 1 && held / 10 > 0);
+        values.Set(item + "tens", static_cast<double>(held / 10));
+        values.Set(item + "ones", static_cast<double>(held % 10));
     }
 
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x1FC, y, 0x66, 0x29), CRect_i_(0x9A, 1, 0x66, 0x29), 0x80);
+    values.Set("is_other_side", BtUraDongeon != 0);
+    values.Set("has_crystal", BtEquipMasuisyou != 0);
+    values.Set("has_map", BtEquipMap != 0);
+    const bool last_floor = floor + 1 == maxFloorTbl__3[georama];
+    values.Set("is_last_floor", last_floor);
+    values.Set("has_floor", !last_floor);
+    values.Set("has_floor_tens", floor + 1 >= 10);
+    values.Set("floor_tens", static_cast<double>((floor + 1) / 10));
+    values.Set("floor_ones", static_cast<double>((floor + 1) % 10));
+    values.Set("floor_ones_place", ui::node::Vec2{floor + 1 >= 10 ? 18.0f : 12.0f, 0.0f});
+    values.Set("chosen", ui::node::Vec2{static_cast<float>(252 + selected_item * 40), 0.0f});
 
-    if (BtUraDongeon != 0) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(0x23C, y, 0x26, 0x29), CRect_i_(0xDA, 0x2B, 0x26, 0x29), 0x80);
-    }
+    // The weapon at the bottom left, which shows as the top comes down.
+    const int item = weapon->item_no;
+    values.Set("armed", static_cast<double>(MenuAlpha(static_cast<u8>(y + 0x6A))));
+    values.Set("armed_cell", ui::node::Rect2{item == defWeapon__2[chara] ? 32.0f : 0.0f, item == defWeapon__2[chara] || item == defWeapon__2[chara] + 1 ? 32.0f : 0.0f, 32.0f, 32.0f});
 
-    if (BtEquipMasuisyou != 0) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(0x1FE, y + 5, 0x20, 0x20), CRect_i_(0, 0xA0, 0x20, 0x20), 0x80);
-    }
-
-    if (BtEquipMap != 0) {
-        AddMenuSpritePlain(parent, icons, CRect_i_(0x21E, y + 5, 0x20, 0x20), CRect_i_(0x20, 0xA0, 0x20, 0x20), 0x80);
-    }
-
-    int last_floor = maxFloorTbl__3[georama];
-
-    if (floor + 1 == last_floor) {
-        AddMenuSpritePlain(parent, frame, CRect_i_(0x23C, y + 0x12, 0x26, 0x11), CRect_i_(0x78, 0x9E, 0x26, 0x12), 0x80);
-    } else {
-        const int x = floor + 1 >= 10 ? 0x245 : 0x23F;
-
-        int number_y = y + 0x12;
-
-        if (floor + 1 >= 10) {
-            AddMenuSpritePlain(parent, frame, CRect_i_(x - 4, number_y, 0xE, 0x11), CRect_i_((floor + 1) / 10 * 12, 0x9E, 0xC, 0x12), 0x80);
-        }
-
-        AddMenuSpritePlain(parent, frame, CRect_i_(x + 9, number_y, 0xE, 0x11), CRect_i_((floor + 1) % 10 * 12, 0x9E, 0xC, 0x12), 0x80);
-    }
-
-    selected_item *= 40;
-    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0xFC, y, 0x10, 0x10), CRect_i_(0x4A, 0x48, 0x10, 0x10), 0x80);
-    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0x113, y, 0x10, 0x10), CRect_i_(0x5A, 0x48, 0x10, 0x10), 0x80);
-    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0xFC, y + 0x16, 0x10, 0x10), CRect_i_(0x4A, 0x58, 0x10, 0x10), 0x80);
-    AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0x113, y + 0x16, 0x10, 0x10), CRect_i_(0x5A, 0x58, 0x10, 0x10), 0x80);
-
-    y -= BtActStatus.hud_shake_y;
-    alpha = y + 0x6A;
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x18, 0x1AC, 0x2A, 0x1D), CRect_i_(0x78, 0x37, 0x2A, 0x1D), static_cast<unsigned char>(alpha));
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x45, 0x1A8, 0x2B, 0x10), CRect_i_(0xA2, 0x37, 0x2B, 0x10), static_cast<unsigned char>(alpha));
-    int u = 0;
-    int v = 0;
-    int item = UserStatus->chara_weapons[chara][weapon_slot].item_no;
-
-    if (item == defWeapon__2[chara] + 1) {
-        v = 0x20;
-    }
-
-    if (item == defWeapon__2[chara]) {
-        u = 0x20;
-        v = 0x20;
-    }
-
-    AddMenuSpritePlain(parent, icons, CRect_i_(0x1D, 0x1A4, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), static_cast<unsigned char>(alpha));
-
-    root.Layout();
-    ui::node::RenderCanvas canvas;
-    root.Draw(canvas);
+    DrawGameScreen(screen);
 }
 
 int StatusErrCheck(int status) {
@@ -863,26 +683,15 @@ void BtSetStatusErr(int status) {
 }
 
 void BtStatusErrDraw(int y) {
-    ScopedMenuTree tree;
+    static ui::node::GameScreen screen("game:hud_ailments");
+    const int                   status = UserStatus->ailments[UserStatus->cur_chara];
 
-    CTexture                                   *texture = TexManager.GetTexture("itempack", -1);
-    constexpr std::array<int, 5>                status_flags = {AILMENT_FREEZE, AILMENT_STAMINA, AILMENT_POISON, AILMENT_CURSE, AILMENT_GOO};
-    constexpr std::array<std::array<int, 2>, 5> icon_cells = {
-        {
-         {1, 0},
-         {0, 1},
-         {1, 1},
-         {1, 2},
-         {0, 2},
-         }
-    };
-    const int status = UserStatus->ailments[UserStatus->cur_chara];
-
-    for (int icon = 4; icon >= 0; icon--) {
-        if (status & status_flags[icon]) {
-            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(430, y - 10, 62, 35), CRect_i_((icon_cells[icon][0] * 62) + 132, (icon_cells[icon][1] * 36) + 84, 62, 36), 0x80);
-        }
+    screen.Values().Set("position", ui::node::Vec2{0.0f, static_cast<float>(y - 10)});
+    for (const auto &[name, flag] : {std::pair{"freeze", AILMENT_FREEZE}, std::pair{"stamina", AILMENT_STAMINA}, std::pair{"poison", AILMENT_POISON},
+                                     std::pair{"curse", AILMENT_CURSE}, std::pair{"goo", AILMENT_GOO}}) {
+        screen.Values().Set(name, (status & flag) != 0);
     }
+    DrawGameScreen(screen);
 }
 
 void setItemToReserved(char *page_name, int x, int y, char *item_name, int dsax, int dsay) {

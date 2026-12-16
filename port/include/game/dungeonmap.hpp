@@ -18,6 +18,10 @@
 #include "fireomni.hpp"
 #include "water.hpp"
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -300,9 +304,10 @@ public:
     void DrawDummyModel(CCamera *camera);
 
     /**
-     * Draws the corner map of the floor.
+     * The values of the minimap (game:minimap) that are the floor's: its cells as they're found, the player's arrow where they stand, and the traps, boxes and
+     * Atla still there.
      */
-    void DrawMiniMap(float *pos, float angle);
+    void SetMiniMap(ui::node::ScreenValues &values, const float *pos, float angle) const;
 
     /**
      * Marks the cell at a position, and the room that holds it, as found.

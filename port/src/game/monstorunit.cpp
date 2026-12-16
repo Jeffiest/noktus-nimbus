@@ -457,33 +457,20 @@ int CMonstorUnit::GetMonstorNum() {
     return count;
 }
 
-void CMonstorUnit::DrawMapSymbol(float * /*offset*/) {
-    sceVu0FVECTOR position;
-    CRect_i_      screen;
-    CRect_i_      clip;
-    CTexture     *texture = TexManager.GetTexture("itempack", -1);
+void CMonstorUnit::SetMapSymbols(ui::node::ScreenValues &values) {
+    int shown = 0;
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int i = 0; i < 16; i++) {
-            if (monster[i].state != -1 && monster[i].revealed != 0) {
-                bool draw = BtEquipMasuisyou != 0 || DebugStatus[3] != 0 || monster[i].state == 2;
-
-                if (draw) {
-                    CCharacter *character = &chara[i][0];
-                    character->GetPosition(position);
-                    clip.x = 72;
-                    clip.y = 96;
-                    clip.width = 8;
-                    clip.height = 8;
-                    screen.x = static_cast<int>(0.1f * position[0]) + 384;
-                    screen.y = static_cast<int>(0.1f * position[2]) + 68;
-                    screen.width = 8;
-                    screen.height = 8;
-                    AddMenuSpritePlain(parent, texture, screen, clip, 0x80);
-                }
-            }
+    for (int i = 0; i < 16; i++) {
+        if (monster[i].state == -1 || monster[i].revealed == 0 || (BtEquipMasuisyou == 0 && DebugStatus[3] == 0 && monster[i].state != 2)) {
+            continue;
         }
-    });
+
+        sceVu0FVECTOR position;
+        chara[i][0].GetPosition(position);
+        values.Set(std::format("monsters.{}.at", shown++), ui::node::Vec2{static_cast<float>(static_cast<int>(0.1f * position[0])), static_cast<float>(static_cast<int>(0.1f * position[2]))});
+    }
+
+    values.Set("monsters", static_cast<double>(shown));
 }
 
 void CMonstorUnit::SetKey() {

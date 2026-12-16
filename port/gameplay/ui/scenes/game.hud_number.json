@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:hud_number",
+  "root": {
+    "type": "control", "name": "hud_number", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "hundreds", "picture": "retail:stayframe", "region": [0, 176, 12, 12], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [0, 0], "size": [12, 12],
+        "bind": { "visible": "has_hundreds", "frame": "hundreds" } },
+      { "type": "control", "name": "rest", "position": [0, 0],
+        "bind": { "position": "rest" }, "children": [
+          { "type": "texture_rect", "name": "tens", "picture": "retail:stayframe", "region": [0, 176, 12, 12], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [0, 0], "size": [12, 12],
+            "bind": { "frame": "tens" } },
+          { "type": "texture_rect", "name": "ones", "picture": "retail:stayframe", "region": [0, 176, 12, 12], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [12, 0], "size": [12, 12],
+            "bind": { "frame": "ones" } }
+        ] }
+    ]
+  }
+}

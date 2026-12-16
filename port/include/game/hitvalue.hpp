@@ -6,6 +6,10 @@
 
 #include "rect.hpp"
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -57,6 +61,9 @@ public:
      * @size 0x2F0
      */
     void Draw();
+
+    /** The values of one of them (game:hit_value), where its hit stands on the screen. */
+    void SetValues(ui::node::ScreenValues &values, int x, int y) const;
 
     /**
      * Advances the damage numbers' rise and fade.

@@ -38,8 +38,8 @@ public:
     void DrawTexture(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color) override {
         ops.push_back({"texture", dest, color, {}, source});
     }
-    void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &color, SpriteCall call) override {
-        ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, color});
+    void DrawTextureAs(const TextureRef &, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) override {
+        ops.push_back({call == SpriteCall::Plain ? "plain" : "coloured", dest, color, {}, source});
     }
     void DrawTextureShaded(const TextureRef &, const Rect2 &dest, const Rect2 &, const Corners &colours) override {
         ops.push_back({"shaded", dest, colours.top_left, {}, {}, colours.diagonal});
@@ -818,6 +818,61 @@ TEST(UiNode, ABoxFillDrawsAsRetailsFillBox) {
     ASSERT_EQ(canvas.ops.size(), 1u);
     EXPECT_EQ(canvas.ops[0].kind, "rect_box");
     EXPECT_EQ(canvas.ops[0].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
+}
+
+// A picture that tiles is drawn at its own size from the top left, the last of each row and column cut at its edges; a map's tiles stand in their cells,
+// each from its place in the sheet.
+TEST(UiNode, TiledPicturesAndMapsDrawTheirTiles) {
+    Root         root;
+    TextureRect &strip = root.Content().Add<TextureRect>();
+    strip.texture = {.id = 1, .size = {64.0f, 64.0f}};
+    strip.region = {8.0f, 16.0f, 4.0f, 6.0f};
+    strip.expand = true;
+    strip.stretch_mode = StretchMode::Tile;
+    strip.SetPlace({10.0f, 20.0f}, {10.0f, 6.0f});
+    TileMap &map = root.Content().Add<TileMap>();
+    map.texture = {.id = 2, .size = {64.0f, 64.0f}};
+    map.region = {0.0f, 8.0f, 8.0f, 8.0f};
+    map.sheet_columns = 4;
+    map.cell = {16.0f, 16.0f};
+    map.modulate.a = 0.5f;
+    map.tiles = {{.column = 2, .row = 1, .frame = 6, .color = {0.5f, 0.5f, 0.5f, 1.0f}}, {.column = 0, .row = 0, .frame = 0}};
+    map.SetPlace({100.0f, 50.0f}, {});
+    root.Layout();
+    RecordingCanvas canvas;
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 5u);
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, 20.0f, 4.0f, 6.0f}));
+    EXPECT_EQ(canvas.ops[1].rect, (Rect2{14.0f, 20.0f, 4.0f, 6.0f}));
+    EXPECT_EQ(canvas.ops[2].rect, (Rect2{18.0f, 20.0f, 2.0f, 6.0f}));
+    EXPECT_EQ(canvas.ops[2].source, (Rect2{8.0f, 16.0f, 2.0f, 6.0f}));
+    EXPECT_EQ(canvas.ops[3].rect, (Rect2{132.0f, 66.0f, 16.0f, 16.0f}));
+    EXPECT_EQ(canvas.ops[3].source, (Rect2{16.0f, 16.0f, 8.0f, 8.0f}));
+    EXPECT_EQ(canvas.ops[3].color, (Color{0.5f, 0.5f, 0.5f, 0.5f}));
+    EXPECT_EQ(canvas.ops[4].rect, (Rect2{100.0f, 50.0f, 16.0f, 16.0f}));
+
+    // A huge one draws only what's near the screen, from where its tiles stand; one of nothing much is stretched.
+    map.visible = false;
+    strip.SetPlace({-1.0e6f, 20.0f}, {1.0e9f, 1.0e9f});
+    root.Layout();
+    canvas.ops.clear();
+    root.Draw(canvas);
+    EXPECT_FALSE(canvas.ops.empty());
+    EXPECT_LT(canvas.ops.size(), 110000u);
+    strip.SetPlace({-4001.0f, 20.0f}, {1.0e9f, 6.0f});
+    root.Layout();
+    canvas.ops.clear();
+    root.Draw(canvas);
+    ASSERT_FALSE(canvas.ops.empty());
+    EXPECT_LE(canvas.ops.front().rect.x, -640.0f);
+    EXPECT_GT(canvas.ops.front().rect.x, -649.0f);
+    EXPECT_EQ(std::fmod(canvas.ops.front().rect.x + 4001.0f, 4.0f), 0.0f);
+    EXPECT_GE(canvas.ops.back().rect.Right(), 1280.0f);
+    EXPECT_LT(canvas.ops.size(), 500u);
+    strip.region = {0.0f, 0.0f, 0.5f, 0.5f};
+    canvas.ops.clear();
+    root.Draw(canvas);
+    EXPECT_EQ(canvas.ops.size(), 1u);
 }
 
 // A turned picture draws through the canvas's turned call, under its modulate.

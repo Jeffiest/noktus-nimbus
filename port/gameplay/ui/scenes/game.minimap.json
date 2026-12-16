@@ -1,0 +1,34 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:minimap",
+  "root": {
+    "type": "control", "name": "minimap", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "map", "position": [380, 64],
+        "bind": { "visible": "has_map" }, "children": [
+          { "type": "tile_map", "name": "cells", "picture": "retail:minimap1", "region": [0, 0, 16, 16], "sheet_columns": 8, "cell": [16, 16], "call": "plain", "position": [0, 0],
+            "bind": { "tiles": "cells" } },
+          { "type": "texture_rect", "name": "player", "picture": "retail:itempack", "region": [88, 96, 12, 12], "expand": true, "turn": { "pivot": [7, 7] }, "position": [0, 0], "size": [12, 12],
+            "bind": { "position": "player", "angle": "facing" } }
+        ] },
+      { "type": "control", "name": "found", "position": [384, 68],
+        "bind": { "visible": "has_map", "alpha": "alpha" }, "children": [
+          { "type": "texture_rect", "name": "trap", "picture": "retail:itempack", "region": [88, 112, 8, 8], "expand": true, "call": "plain", "repeat": { "over": "traps", "max": 3 }, "position": [0, 0], "size": [8, 8],
+            "bind": { "position": "at" } },
+          { "type": "texture_rect", "name": "chest", "picture": "retail:itempack", "region": [80, 96, 8, 8], "expand": true, "call": "plain", "repeat": { "over": "chests", "max": 24 }, "position": [0, 0], "size": [8, 8],
+            "bind": { "position": "at" } },
+          { "type": "texture_rect", "name": "atla", "picture": "retail:itempack", "region": [72, 104, 8, 8], "expand": true, "call": "plain", "repeat": { "over": "atla", "max": 8 }, "position": [0, 0], "size": [8, 8],
+            "bind": { "position": "at" } }
+        ] },
+      { "type": "control", "name": "monsters", "position": [384, 68], "children": [
+          { "type": "texture_rect", "name": "monster", "picture": "retail:itempack", "region": [72, 96, 8, 8], "expand": true, "call": "plain", "repeat": { "over": "monsters", "max": 16 }, "position": [0, 0], "size": [8, 8],
+            "bind": { "position": "at" } }
+        ] },
+      { "type": "control", "name": "items", "position": [388, 72], "children": [
+          { "type": "texture_rect", "name": "item", "picture": "retail:itempack", "region": [80, 104, 8, 8], "expand": true, "call": "plain", "repeat": { "over": "items", "max": 32 }, "position": [0, 0], "size": [8, 8],
+            "bind": { "position": "at" } }
+        ] }
+    ]
+  }
+}

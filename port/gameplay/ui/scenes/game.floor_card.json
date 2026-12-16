@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:floor_card",
+  "root": {
+    "type": "control", "name": "floor_card", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "name", "region": [0, 0, 380, 50], "expand": true, "call": "plain", "position": [130, 170], "size": [380, 50],
+        "bind": { "picture": "card" } },
+      { "type": "control", "name": "number", "position": [130, 170],
+        "bind": { "position": "number" }, "children": [
+          { "type": "texture_rect", "name": "digit", "region": [0, 50, 38, 50], "expand": true, "call": "plain", "frame_step": [38, 0], "repeat": { "over": "digits", "max": 3, "step": [38, 0] }, "position": [0, 0], "size": [38, 50],
+            "bind": { "picture": "card", "frame": "digit" } }
+        ] },
+      { "type": "texture_rect", "name": "other_side", "region": [276, 124, 100, 50], "expand": true, "call": "plain", "position": [270, 230], "size": [100, 50],
+        "bind": { "picture": "card", "visible": "is_other_side" } },
+      { "type": "texture_rect", "name": "limited", "region": [0, 124, 240, 50], "expand": true, "call": "plain", "position": [200, 230], "size": [240, 50],
+        "bind": { "picture": "card", "visible": "is_limited" } }
+    ]
+  }
+}

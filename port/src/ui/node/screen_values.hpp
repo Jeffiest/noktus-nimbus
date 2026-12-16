@@ -24,7 +24,7 @@ namespace dc::ui::node {
  */
 using ScreenStep = std::function<void(Canvas &, const Color &)>;
 
-using ScreenValue = std::variant<std::monostate, double, bool, std::string, Vec2, Rect2, Color, TextureRef, ScreenStep>;
+using ScreenValue = std::variant<std::monostate, double, bool, std::string, Vec2, Rect2, Color, TextureRef, ScreenStep, std::vector<MapTile>>;
 
 class ScreenValues {
 public:

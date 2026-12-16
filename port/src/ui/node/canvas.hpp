@@ -189,6 +189,20 @@ public:
      */
     virtual void DrawTextureAs(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, SpriteCall call) = 0;
 
+    /** One piece of a picture among many of it (DrawTiles). */
+    struct Tile {
+        Rect2 dest;
+        Rect2 source;
+        Color color;
+    };
+
+    /** Many pieces of one picture, each as DrawTextureAs draws it, in order: the picture is looked for once. */
+    virtual void DrawTiles(const TextureRef &texture, std::span<const Tile> tiles, SpriteCall call) {
+        for (const Tile &tile : tiles) {
+            DrawTextureAs(texture, tile.dest, tile.source, tile.color, call);
+        }
+    }
+
     /**
      * As DrawTexture, a colour at each corner shading between them (retail's sprites drawn with a colour at each corner: the save boards
      * fading at the screen's edges, the item board's cells darkening across). Drawn as given even where the colours are alike, so a screen

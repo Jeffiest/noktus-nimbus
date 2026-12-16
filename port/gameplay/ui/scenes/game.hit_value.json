@@ -1,0 +1,22 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:hit_value",
+  "root": {
+    "type": "control", "name": "hit_value", "position": [0, 0],
+    "bind": { "position": "position", "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "miss", "picture": "retail:itempack", "region": [0, 128, 72, 24], "expand": true, "call": "plain", "position": [0, 0], "size": [72, 24],
+        "bind": { "visible": "is_miss", "position": "hop" } },
+      { "type": "control", "name": "digit", "repeat": { "over": "digits", "max": 5, "step": [-12, 0] }, "position": [0, 0],
+        "bind": { "visible": "is_shown", "position": "hop" }, "children": [
+          { "type": "texture_rect", "name": "monster", "picture": "retail:stayframe", "region": [0, 158, 12, 18], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [0, 0], "size": [12, 18],
+            "bind": { "visible": "monster", "frame": "digit" } },
+          { "type": "texture_rect", "name": "gold", "picture": "retail:stayframe", "region": [0, 140, 12, 18], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [0, 0], "size": [12, 18],
+            "bind": { "visible": "gold", "frame": "digit" } },
+          { "type": "texture_rect", "name": "player", "picture": "retail:stayframe", "region": [0, 124, 12, 18], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [0, 0], "size": [12, 18],
+            "bind": { "visible": "player", "frame": "digit" } }
+        ] }
+    ]
+  }
+}

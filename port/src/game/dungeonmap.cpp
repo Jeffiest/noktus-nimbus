@@ -7,9 +7,12 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
+#include <format>
 #include <memory>
 #include <print>
 #include <span>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "camera.hpp"
@@ -604,209 +607,78 @@ void CDungeonMap::DrawDummyModel(CCamera *camera) {
     }
 }
 
-void CDungeonMap::DrawMiniMap(float *pos, float angle) {
-    int           status;
-    unsigned char red;
-    int           saved_map;
-    int           saved_crystal;
-    unsigned char green;
-    unsigned char blue;
-    int           row;
-    int           col;
-    int           direction;
-    int           map_x;
-    int           map_y;
-    int           cellx;
-    int           visible;
-    int           show;
-    float         player_screen_x;
-    CTexture     *map_texture;
-    CTexture     *symbol_texture;
-    unsigned char alpha;
-    int           masked;
-    int           cell_no;
-    CRect_i_      map_dst;
-    CRect_i_      map_src;
-    CRect_i_      player_dst;
-    CRect_i_      player_src;
-    CRect_i_      trap_dst;
-    CRect_i_      trap_src;
-    CRect_i_      box_dst;
-    CRect_i_      box_src;
-    CRect_i_      atra_dst;
-    CRect_i_      atra_src;
-    status = UserStatus->minimap_status;
+void CDungeonMap::SetMiniMap(ui::node::ScreenValues &values, const float *pos, float angle) const {
+    const int status = UserStatus->minimap_status;
 
+    values.Set("has_map", status != 3);
     if (status == 3) {
         return;
     }
 
-    constexpr std::array<unsigned char, 3> red_table = {0x20, 0x40, 0x60};
-    constexpr std::array<unsigned char, 3> green_table = {0x60, 0x80, 0xA2};
-    constexpr std::array<unsigned char, 3> blue_table = {0x40, 0x60, 0xA2};
+    // How strongly it's drawn, the option's three: the cells not yet found (with a map), those found, and how opaque.
+    struct Strength {
+        int unfound;
+        int found;
+        int alpha;
+    };
+    constexpr std::array<Strength, 3> strengths = {{{0x20, 0x60, 0x40}, {0x40, 0x80, 0x60}, {0x60, 0xA2, 0xA2}}};
+    const Strength                   &strength = strengths[status];
+    const bool                        has_map = BtEquipMap != 0 || DebugStatus[3] != 0;
+    const bool                        has_crystal = BtEquipMasuisyou == 1 || DebugStatus[3] != 0;
 
-    red = red_table[status];
-    green = green_table[status];
-    blue = blue_table[status];
-    saved_map = BtEquipMap;
-    saved_crystal = BtEquipMasuisyou;
+    std::vector<ui::node::MapTile> tiles;
+    for (int row = 0; row < 20; row++) {
+        for (int column = 0; column < 20; column++) {
+            const int  cell = column + row * 20;
+            const bool unfound = has_map && mask[cell] == 0;
 
-    if (DebugStatus[3] != 0) {
-        BtEquipMap = 1;
-        BtEquipMasuisyou = 1;
-    }
-
-    ui::node::Root     root;
-    ui::node::Control &parent = root.Content();
-
-    visible = BtEquipMap ? 0 : 1;
-    map_texture = TexManager.GetTexture("minimap1", -1);
-    symbol_texture = TexManager.GetTexture("itempack", -1);
-
-    for (row = 0; row < 20; row++) {
-        for (col = 0; col < 20; col++) {
-            cell_no = col + row * 20;
-            masked = this->mask[cell_no];
-            show = masked;
-
-            if (visible == 0 && masked == 0) {
-                show = 1;
-                alpha = red;
-            } else {
-                alpha = green;
-            }
-
-            if (this->cells[cell_no].parts_no != MAP_PARTS_NONE && show == 1) {
-                direction = this->cells[cell_no].direction + this->parts[this->cells[cell_no].parts_no].direction_offset;
-                map_src.x = (direction % 8) * 16;
-                map_src.y = (direction / 8) * 16;
-                map_src.width = 16;
-                map_src.height = 16;
-                map_dst.x = col * 16 + 380;
-                map_dst.y = row * 16 + 64;
-                map_dst.width = 16;
-                map_dst.height = 16;
-                ui::node::TextureRect &piece = AddMenuSprite(parent, map_texture, map_dst, map_src);
-                piece.sprite_call = ui::node::SpriteCall::Plain;
-                piece.modulate = MenuGrey(alpha, blue);
+            if (cells[cell].parts_no != MAP_PARTS_NONE && (unfound || mask[cell] == 1)) {
+                tiles.push_back({.column = column,
+                                 .row = row,
+                                 .frame = cells[cell].direction + parts[cells[cell].parts_no].direction_offset,
+                                 .color = MenuGrey(unfound ? strength.unfound : strength.found, strength.alpha)});
             }
         }
     }
+    values.Set("cells", std::move(tiles));
+    values.Set("alpha", static_cast<double>(MenuAlpha(strength.alpha)));
 
-    pos[0] *= 0.1f;
-    pos[2] *= 0.1f;
-    player_src.x = 88;
-    player_src.y = 96;
-    player_src.width = 12;
-    player_src.height = 12;
-    map_x = static_cast<int>(pos[2] + 64.0f + 8.0f);
-    player_screen_x = pos[0] + 380.0f + 8.0f;
-    map_y = static_cast<int>(player_screen_x);
-    player_dst.x = static_cast<int>(player_screen_x);
-    player_dst.y = map_x;
-    player_dst.width = 12;
-    player_dst.height = 12;
-    // The player's arrow, turned about its middle by the menus' turned sprite.
-    AddMenuSprite(parent, symbol_texture, player_dst, player_src).turn = ui::node::Turn{.pivot = {7.0f, 7.0f}, .angle = angle};
+    // A tenth of the floor's units to a pixel, the first cell's middle eight in from the map's corner.
+    values.Set("player", ui::node::Vec2{static_cast<float>(static_cast<int>(pos[0] * 0.1f + 380.0f + 8.0f) - 380), static_cast<float>(static_cast<int>(pos[2] * 0.1f + 64.0f + 8.0f) - 64)});
+    values.Set("facing", static_cast<double>(angle));
 
-    for (int i = 0; i < 3; i++) {
-        int cell;
+    // A thing shows where its cell is found, or with the crystal.
+    const auto mark = [&](std::string_view of, int &shown, const float *at) {
+        const int cell = static_cast<int>((80.0f + at[0]) / 160.0f) + static_cast<int>((80.0f + at[2]) / 160.0f) * 20;
 
-        if (this->trap_circle[i].state == 0) {
-            continue;
+        if (cells[cell].parts_no != MAP_PARTS_NONE && (has_crystal || mask[cell] == 1)) {
+            values.Set(std::format("{}.{}.at", of, shown++), ui::node::Vec2{static_cast<float>(static_cast<int>(at[0] * 0.1f)), static_cast<float>(static_cast<int>(at[2] * 0.1f))});
         }
+    };
 
-        map_x = static_cast<int>(this->trap_circle[i].pos[0] * 0.1f);
-        map_y = static_cast<int>(this->trap_circle[i].pos[2] * 0.1f);
-        cellx = static_cast<int>((80.0f + this->trap_circle[i].pos[0]) / 160.0f);
-        cell = cellx + static_cast<int>((80.0f + this->trap_circle[i].pos[2]) / 160.0f) * 20;
-        show = this->mask[cell];
-
-        if (BtEquipMasuisyou == 1) {
-            show = 1;
-        }
-
-        if (this->cells[cell].parts_no != MAP_PARTS_NONE && show == 1) {
-            trap_src.x = 88;
-            trap_src.y = 112;
-            trap_src.width = 8;
-            trap_src.height = 8;
-            trap_dst.x = map_x + 384;
-            trap_dst.y = map_y + 68;
-            trap_dst.width = 8;
-            trap_dst.height = 8;
-            AddMenuSpritePlain(parent, symbol_texture, trap_dst, trap_src, blue);
+    int traps = 0;
+    for (const MAP_TRAP_CIRCLE &trap : trap_circle) {
+        if (trap.state != 0) {
+            mark("traps", traps, trap.pos);
         }
     }
+    values.Set("traps", static_cast<double>(traps));
 
-    for (int i = 0; i < 24; i++) {
-        int cell;
-
-        if (this->boxes[i].used == 0 || this->boxes[i].closed == 0) {
-            continue;
-        }
-
-        map_x = static_cast<int>(this->boxes[i].pos[0] * 0.1f);
-        map_y = static_cast<int>(this->boxes[i].pos[2] * 0.1f);
-        cellx = static_cast<int>((80.0f + this->boxes[i].pos[0]) / 160.0f);
-        cell = cellx + static_cast<int>((80.0f + this->boxes[i].pos[2]) / 160.0f) * 20;
-        show = this->mask[cell];
-
-        if (BtEquipMasuisyou == 1) {
-            show = 1;
-        }
-
-        if (this->cells[cell].parts_no != MAP_PARTS_NONE && show == 1) {
-            box_src.x = 80;
-            box_src.y = 96;
-            box_src.width = 8;
-            box_src.height = 8;
-            box_dst.x = map_x + 384;
-            box_dst.y = map_y + 68;
-            box_dst.width = 8;
-            box_dst.height = 8;
-            AddMenuSpritePlain(parent, symbol_texture, box_dst, box_src, blue);
+    int chests = 0;
+    for (const auto &box : boxes) {
+        if (box.used != 0 && box.closed != 0) {
+            mark("chests", chests, box.pos);
         }
     }
+    values.Set("chests", static_cast<double>(chests));
 
-    for (int i = 0; i < 8; i++) {
-        int cell;
-
-        if (this->atra[i].used == 0) {
-            continue;
-        }
-
-        map_x = static_cast<int>(this->atra[i].pos[0] * 0.1f);
-        map_y = static_cast<int>(this->atra[i].pos[2] * 0.1f);
-        cellx = static_cast<int>((80.0f + this->atra[i].pos[0]) / 160.0f);
-        cell = cellx + static_cast<int>((80.0f + this->atra[i].pos[2]) / 160.0f) * 20;
-        show = this->mask[cell];
-
-        if (BtEquipMasuisyou == 1) {
-            show = 1;
-        }
-
-        if (this->cells[cell].parts_no != MAP_PARTS_NONE && show == 1) {
-            atra_src.x = 72;
-            atra_src.y = 104;
-            atra_src.width = 8;
-            atra_src.height = 8;
-            atra_dst.x = map_x + 384;
-            atra_dst.y = map_y + 68;
-            atra_dst.width = 8;
-            atra_dst.height = 8;
-            AddMenuSpritePlain(parent, symbol_texture, atra_dst, atra_src, blue);
+    int found_atla = 0;
+    for (const auto &one : atra) {
+        if (one.used != 0) {
+            mark("atla", found_atla, one.pos);
         }
     }
-
-    root.Layout();
-    {
-        ui::node::RenderCanvas canvas;
-        root.Draw(canvas);
-    }
-
-    BtEquipMap = saved_map;
-    BtEquipMasuisyou = saved_crystal;
+    values.Set("atla", static_cast<double>(found_atla));
 }
 
 void CDungeonMap::checkMask(float x, float z) {

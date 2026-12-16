@@ -10,6 +10,10 @@
 #include "runscript.hpp"
 #include "textureanime.hpp"
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -526,12 +530,18 @@ int Run_TrapCircle(MAP_TRAP_CIRCLE *trap);
 void LockOffTargte();
 
 /**
- * Draws the life gauge of the enemy that the player has locked on to.
+ * The values of the weapon's gauge at the bottom left (game:weapon_gauge): how charged it is of 100, lit as it flashes when full, at an alpha of the GS's
+ * (taken as an unsigned char).
+ */
+void SetWeaponGauge(ui::node::ScreenValues &values, float charge, bool flash, int alpha);
+
+/**
+ * Draws the life gauge of the enemy that the player has locked on to (game:enemy_gauge).
  */
 void DrawTargetLife();
 
 /**
- * Draws the four corners of the lock-on cursor around a point, then the target's life gauge.
+ * Draws the four corners of the lock-on cursor (game:lock_on) around a point, then the target's life gauge.
  */
 void DrawtargetCursor(float *world, float width, float height, float alpha);
 

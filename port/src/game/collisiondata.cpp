@@ -609,54 +609,33 @@ int DebugInfomationIF() {
     return DEBUG_INFO_NONE;
 }
 
-void StartMessageDraw(CTexture *texture, int dungeon, int floor, int ura, int alpha) {
-    ScopedMenuTree tree;
-
-    const std::array<int, 7> &centers = *center_ptr[LanguageCode];
-    int                       x = centers[dungeon] + 0x82;
-
-    AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0x82, 0xAA, 0x17C, 0x32), CRect_i_(0, 0, 0x17C, 0x32), static_cast<unsigned char>(alpha));
-
+void SetFloorCard(ui::node::ScreenValues &values, const CTexture *texture, int dungeon, int floor, bool other_side, bool limited, int alpha) {
+    // Each language's card has its number about a place of its own.
+    const int                  center = (*center_ptr[LanguageCode])[dungeon] + 0x82;
+    const ui::node::TextureRef card = ui::node::GamePicture(texture);
     floor++;
-
     if (dungeon == DUNGEON_GALLERY_OF_TIME) {
         floor = BtGetFloorLevel(floor - 1);
     }
 
-    if (floor < 10) {
-        x -= 0x13;
-        const int ones_x = floor % 10 * 0x26;
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+    const int count = floor >= 100 ? 3 : floor >= 10 ? 2 : 1;
+    values.Set("card", card);
+    values.Set("alpha", static_cast<double>(MenuAlpha(static_cast<unsigned char>(alpha))));
+    values.Set("number", ui::node::Vec2{static_cast<float>(center - count * 0x13), 170.0f});
+    values.Set("digits", static_cast<double>(count));
+    for (int i = count - 1, left = floor; i >= 0; i--, left /= 10) {
+        values.Set(std::format("digits.{}.card", i), card);
+        values.Set(std::format("digits.{}.digit", i), static_cast<double>(i == 0 ? left : left % 10));
     }
+    values.Set("is_other_side", other_side);
+    values.Set("is_limited", !other_side && limited);
+}
 
-    if (floor >= 10 && floor < 100) {
-        x -= 0x26;
-        const int tens_x = floor / 10 * 0x26;
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
-        const int ones_x = floor % 10 * 0x26;
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x + 0x26, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
-    }
+void StartMessageDraw(CTexture *texture, int dungeon, int floor, int ura, int alpha) {
+    static ui::node::GameScreen screen("game:floor_card");
 
-    if (floor >= 100) {
-        const int hundreds = floor / 100;
-        const int hundreds_x = hundreds * 0x26;
-
-        floor -= hundreds * 100;
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x - 0x39, 0xAA, 0x26, 0x32), CRect_i_(hundreds_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
-        const int tens_x = floor / 10 * 0x26;
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x - 0x13, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
-        const int ones_x = floor % 10 * 0x26;
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x + 0x13, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
-    }
-
-    if (ura != 0) {
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0x10E, 0xE6, 0x64, 0x32), CRect_i_(0x114, 0x7C, 0x64, 0x32), static_cast<unsigned char>(alpha));
-        return;
-    }
-
-    if (UserStatus->res_limit_zone_current >= 0) {
-        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0xC8, 0xE6, 0xF0, 0x32), CRect_i_(0, 0x7C, 0xF0, 0x32), static_cast<unsigned char>(alpha));
-    }
+    SetFloorCard(screen.Values(), texture, dungeon, floor, ura != 0, UserStatus->res_limit_zone_current >= 0, alpha);
+    DrawGameScreen(screen);
 }
 
 /**

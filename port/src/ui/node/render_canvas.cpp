@@ -260,6 +260,16 @@ void RenderCanvas::DrawTextureAs(const TextureRef &texture, const Rect2 &dest, c
                 call == SpriteCall::Plain ? Call::Plain : call == SpriteCall::MenuColoured ? Call::MenuColoured : Call::Menu);
 }
 
+void RenderCanvas::DrawTiles(const TextureRef &texture, std::span<const Tile> tiles, SpriteCall call) {
+    const Picture *picture = Find(texture);
+    if (picture == nullptr) {
+        return;
+    }
+    m_found = picture->name.empty() ? nullptr : FindMenuPicture(picture->name);
+    Canvas::DrawTiles(texture, tiles, call);
+    m_found = nullptr;
+}
+
 void RenderCanvas::DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) {
     DrawPicture(texture, dest, source, colours, Call::Corners);
 }
@@ -362,7 +372,10 @@ void RenderCanvas::DrawPicture(const TextureRef &texture, const Rect2 &dest, con
         return;
     }
 
-    game::CTexture *loaded = picture->game != nullptr ? const_cast<game::CTexture *>(picture->game) : FindMenuPicture(picture->name);
+    game::CTexture *loaded = m_found;
+    if (loaded == nullptr) {
+        loaded = picture->game != nullptr ? const_cast<game::CTexture *>(picture->game) : FindMenuPicture(picture->name);
+    }
     if (loaded == nullptr) {
         return;
     }

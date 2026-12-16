@@ -61,6 +61,16 @@ struct Color {
     }
 };
 
+/** A tile of a grid's (TileMap): the cell it stands in, which of its picture's it is, and its colour. */
+struct MapTile {
+    int   column = 0;
+    int   row = 0;
+    int   frame = 0;
+    Color color{};
+
+    constexpr bool operator==(const MapTile &) const = default;
+};
+
 /** Space kept on each side: a style box's content margins, a margin container's margins. */
 struct Margins {
     float left = 0.0f;

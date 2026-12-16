@@ -9,6 +9,10 @@
 #include "dataalloc_fwd.hpp"
 #include "runscript.hpp"
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -334,15 +338,8 @@ public:
      */
     int GetMonstorNum();
 
-    /**
-     * Draws the monsters' symbols on the minimap.
-     *
-     * @mangled DrawMapSymbol__12CMonstorUnitFPf
-     * @address 0x1D7AA0
-     * @size 0x1D8
-     * @unknownret
-     */
-    void DrawMapSymbol(float *offset);
+    /** The values of the minimap (game:minimap) that are the monsters': where each that shows stands. */
+    void SetMapSymbols(ui::node::ScreenValues &values);
 
     /**
      * Gives the floor's key to one monster.

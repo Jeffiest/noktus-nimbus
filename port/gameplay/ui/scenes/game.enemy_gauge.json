@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:enemy_gauge",
+  "root": {
+    "type": "control", "name": "enemy_gauge", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "color_rect", "name": "border", "shade": [[128, 155, 255], [128, 155, 255]], "position": [-1, -1], "size": [66, 6] },
+      { "type": "color_rect", "name": "ground", "shade": [[0, 0, 32], [0, 0, 32]], "position": [0, 0], "size": [64, 4] },
+      { "type": "color_rect", "name": "life", "shade": [[255, 0, 0], [255, 180, 0]], "position": [0, 0], "size": [64, 4],
+        "bind": { "width": "life" } }
+    ]
+  }
+}

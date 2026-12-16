@@ -14,21 +14,27 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <map>
 #include <memory>
 #include <set>
 #include <span>
 #include <string>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 #include <vector>
 
 #include "battle_globals.hpp"
 #include "battlemenu.hpp"
+#include "btactstatus.hpp"
 #include "character.hpp"
 #include "clsmes.hpp"
+#include "collisiondata.hpp"
+#include "dungeonmap.hpp"
 #include "editatra.hpp"
 #include "editpartsdata.hpp"
 #include "editpartsinfo.hpp"
+#include "hitvalue.hpp"
 #include "itemdata.hpp"
 #include "mainselect.hpp"
 #include "memcard.hpp"
@@ -40,10 +46,14 @@
 #include "menu_save.hpp"
 #include "menu_tree.hpp"
 #include "mglib.hpp"
+#include "monstorunit.hpp"
+#include "randomitem.hpp"
 #include "savedata.hpp"
 #include "item/host.hpp"
 #include "localize/localize.hpp"
 #include "save/save_slots.hpp"
+#include "shot_freefuncs.hpp"
+#include "dun/gameloop.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
 #include "ui/framework/widgets.hpp"
@@ -2945,6 +2955,749 @@ struct RetailPlates {
         });
     }
 };
+
+// The rest of the dungeon's HUD as it was drawn before its documents, word for word: the minimap and its symbols, the floor's card, a hit's number, the
+// weapon's gauge and the target's.
+struct RetailDungeon {
+    inline static CTexture *TEX_WepGage = nullptr;
+
+    static void DrawMiniMap(const CDungeonMap *map, float *pos, float angle) {
+        int           status;
+        unsigned char red;
+        int           saved_map;
+        int           saved_crystal;
+        unsigned char green;
+        unsigned char blue;
+        int           row;
+        int           col;
+        int           direction;
+        int           map_x;
+        int           map_y;
+        int           cellx;
+        int           visible;
+        int           show;
+        float         player_screen_x;
+        CTexture     *map_texture;
+        CTexture     *symbol_texture;
+        unsigned char alpha;
+        int           masked;
+        int           cell_no;
+        CRect_i_      map_dst;
+        CRect_i_      map_src;
+        CRect_i_      player_dst;
+        CRect_i_      player_src;
+        CRect_i_      trap_dst;
+        CRect_i_      trap_src;
+        CRect_i_      box_dst;
+        CRect_i_      box_src;
+        CRect_i_      atra_dst;
+        CRect_i_      atra_src;
+        status = UserStatus->minimap_status;
+
+        if (status == 3) {
+            return;
+        }
+
+        constexpr std::array<unsigned char, 3> red_table = {0x20, 0x40, 0x60};
+        constexpr std::array<unsigned char, 3> green_table = {0x60, 0x80, 0xA2};
+        constexpr std::array<unsigned char, 3> blue_table = {0x40, 0x60, 0xA2};
+
+        red = red_table[status];
+        green = green_table[status];
+        blue = blue_table[status];
+        saved_map = BtEquipMap;
+        saved_crystal = BtEquipMasuisyou;
+
+        if (DebugStatus[3] != 0) {
+            BtEquipMap = 1;
+            BtEquipMasuisyou = 1;
+        }
+
+        ui::node::Root     root;
+        ui::node::Control &parent = root.Content();
+
+        visible = BtEquipMap ? 0 : 1;
+        map_texture = TexManager.GetTexture("minimap1", -1);
+        symbol_texture = TexManager.GetTexture("itempack", -1);
+
+        for (row = 0; row < 20; row++) {
+            for (col = 0; col < 20; col++) {
+                cell_no = col + row * 20;
+                masked = map->mask[cell_no];
+                show = masked;
+
+                if (visible == 0 && masked == 0) {
+                    show = 1;
+                    alpha = red;
+                } else {
+                    alpha = green;
+                }
+
+                if (map->cells[cell_no].parts_no != MAP_PARTS_NONE && show == 1) {
+                    direction = map->cells[cell_no].direction + map->parts[map->cells[cell_no].parts_no].direction_offset;
+                    map_src.x = (direction % 8) * 16;
+                    map_src.y = (direction / 8) * 16;
+                    map_src.width = 16;
+                    map_src.height = 16;
+                    map_dst.x = col * 16 + 380;
+                    map_dst.y = row * 16 + 64;
+                    map_dst.width = 16;
+                    map_dst.height = 16;
+                    ui::node::TextureRect &piece = AddMenuSprite(parent, map_texture, map_dst, map_src);
+                    piece.sprite_call = ui::node::SpriteCall::Plain;
+                    piece.modulate = MenuGrey(alpha, blue);
+                }
+            }
+        }
+
+        pos[0] *= 0.1f;
+        pos[2] *= 0.1f;
+        player_src.x = 88;
+        player_src.y = 96;
+        player_src.width = 12;
+        player_src.height = 12;
+        map_x = static_cast<int>(pos[2] + 64.0f + 8.0f);
+        player_screen_x = pos[0] + 380.0f + 8.0f;
+        map_y = static_cast<int>(player_screen_x);
+        player_dst.x = static_cast<int>(player_screen_x);
+        player_dst.y = map_x;
+        player_dst.width = 12;
+        player_dst.height = 12;
+        // The player's arrow, turned about its middle by the menus' turned sprite.
+        AddMenuSprite(parent, symbol_texture, player_dst, player_src).turn = ui::node::Turn{.pivot = {7.0f, 7.0f}, .angle = angle};
+
+        for (int i = 0; i < 3; i++) {
+            int cell;
+
+            if (map->trap_circle[i].state == 0) {
+                continue;
+            }
+
+            map_x = static_cast<int>(map->trap_circle[i].pos[0] * 0.1f);
+            map_y = static_cast<int>(map->trap_circle[i].pos[2] * 0.1f);
+            cellx = static_cast<int>((80.0f + map->trap_circle[i].pos[0]) / 160.0f);
+            cell = cellx + static_cast<int>((80.0f + map->trap_circle[i].pos[2]) / 160.0f) * 20;
+            show = map->mask[cell];
+
+            if (BtEquipMasuisyou == 1) {
+                show = 1;
+            }
+
+            if (map->cells[cell].parts_no != MAP_PARTS_NONE && show == 1) {
+                trap_src.x = 88;
+                trap_src.y = 112;
+                trap_src.width = 8;
+                trap_src.height = 8;
+                trap_dst.x = map_x + 384;
+                trap_dst.y = map_y + 68;
+                trap_dst.width = 8;
+                trap_dst.height = 8;
+                AddMenuSpritePlain(parent, symbol_texture, trap_dst, trap_src, blue);
+            }
+        }
+
+        for (int i = 0; i < 24; i++) {
+            int cell;
+
+            if (map->boxes[i].used == 0 || map->boxes[i].closed == 0) {
+                continue;
+            }
+
+            map_x = static_cast<int>(map->boxes[i].pos[0] * 0.1f);
+            map_y = static_cast<int>(map->boxes[i].pos[2] * 0.1f);
+            cellx = static_cast<int>((80.0f + map->boxes[i].pos[0]) / 160.0f);
+            cell = cellx + static_cast<int>((80.0f + map->boxes[i].pos[2]) / 160.0f) * 20;
+            show = map->mask[cell];
+
+            if (BtEquipMasuisyou == 1) {
+                show = 1;
+            }
+
+            if (map->cells[cell].parts_no != MAP_PARTS_NONE && show == 1) {
+                box_src.x = 80;
+                box_src.y = 96;
+                box_src.width = 8;
+                box_src.height = 8;
+                box_dst.x = map_x + 384;
+                box_dst.y = map_y + 68;
+                box_dst.width = 8;
+                box_dst.height = 8;
+                AddMenuSpritePlain(parent, symbol_texture, box_dst, box_src, blue);
+            }
+        }
+
+        for (int i = 0; i < 8; i++) {
+            int cell;
+
+            if (map->atra[i].used == 0) {
+                continue;
+            }
+
+            map_x = static_cast<int>(map->atra[i].pos[0] * 0.1f);
+            map_y = static_cast<int>(map->atra[i].pos[2] * 0.1f);
+            cellx = static_cast<int>((80.0f + map->atra[i].pos[0]) / 160.0f);
+            cell = cellx + static_cast<int>((80.0f + map->atra[i].pos[2]) / 160.0f) * 20;
+            show = map->mask[cell];
+
+            if (BtEquipMasuisyou == 1) {
+                show = 1;
+            }
+
+            if (map->cells[cell].parts_no != MAP_PARTS_NONE && show == 1) {
+                atra_src.x = 72;
+                atra_src.y = 104;
+                atra_src.width = 8;
+                atra_src.height = 8;
+                atra_dst.x = map_x + 384;
+                atra_dst.y = map_y + 68;
+                atra_dst.width = 8;
+                atra_dst.height = 8;
+                AddMenuSpritePlain(parent, symbol_texture, atra_dst, atra_src, blue);
+            }
+        }
+
+        root.Layout();
+        root.Draw(*TreeCanvas());
+
+        BtEquipMap = saved_map;
+        BtEquipMasuisyou = saved_crystal;
+    }
+
+    static void DrawMapSymbol(CMonstorUnit *unit) {
+        sceVu0FVECTOR position;
+        CRect_i_      screen;
+        CRect_i_      clip;
+        CTexture     *texture = TexManager.GetTexture("itempack", -1);
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int i = 0; i < 16; i++) {
+                if (unit->monster[i].state != -1 && unit->monster[i].revealed != 0) {
+                    bool draw = BtEquipMasuisyou != 0 || DebugStatus[3] != 0 || unit->monster[i].state == 2;
+
+                    if (draw) {
+                        CCharacter *character = &unit->chara[i][0];
+                        character->GetPosition(position);
+                        clip.x = 72;
+                        clip.y = 96;
+                        clip.width = 8;
+                        clip.height = 8;
+                        screen.x = static_cast<int>(0.1f * position[0]) + 384;
+                        screen.y = static_cast<int>(0.1f * position[2]) + 68;
+                        screen.width = 8;
+                        screen.height = 8;
+                        AddMenuSpritePlain(parent, texture, screen, clip, 0x80);
+                    }
+                }
+            }
+        });
+    }
+
+    static void MapSymbolDraw(const CRandomItem &items) {
+        const auto &[id, amount, position] = std::tie(items.id, items.amount, items.position);
+
+        CTexture *texture = TexManager.GetTexture("itempack", -1);
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            for (int i = 0; i < 32; i++) {
+                if (id[i] != -1 && amount[i] == -1) {
+                    int x = static_cast<int>(0.1f * (position[i][0] - 80.0f));
+                    int y = static_cast<int>(0.1f * (position[i][2] - 80.0f));
+                    AddMenuSpritePlain(parent, texture, CRect_i_(x + 0x184, y + 0x48, 8, 8), CRect_i_(0x50, 0x68, 8, 8), 0x80);
+                }
+            }
+        });
+    }
+
+    static constexpr std::array<int, 7> center_us = {0xCE, 0x125, 0x101, 0x100, 0x87, 0x57, 0x101};
+    static constexpr std::array<int, 7> center_fr = {0xCD, 0x113, 0xF8, 0xF8, 0xB2, 0x59, 0xFF};
+    static constexpr std::array<int, 7> center_gr = {0xFE, 0x103, 0x13D, 0xFD, 0x78, 0x38, 0xFF};
+    static constexpr std::array<int, 7> center_it = {0xCC, 0x129, 0xF3, 0xFF, 0xFA, 0x75, 0xF9};
+    static constexpr std::array<int, 7> center_sp = {0xCE, 0x12C, 0xF2, 0xFA, 0x7C, 0xBA, 0xFA};
+
+    static constexpr std::array<const std::array<int, 7> *, 7> center_ptr = {&center_sp, &center_us, &center_us, &center_fr, &center_gr, &center_it, &center_sp};
+
+    static void StartMessageDraw(CTexture *texture, int dungeon, int floor, int ura, int alpha) {
+        ScopedMenuTree tree;
+
+        const std::array<int, 7> &centers = *center_ptr[LanguageCode];
+        int                       x = centers[dungeon] + 0x82;
+
+        AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0x82, 0xAA, 0x17C, 0x32), CRect_i_(0, 0, 0x17C, 0x32), static_cast<unsigned char>(alpha));
+
+        floor++;
+
+        if (dungeon == DUNGEON_GALLERY_OF_TIME) {
+            floor = BtGetFloorLevel(floor - 1);
+        }
+
+        if (floor < 10) {
+            x -= 0x13;
+            const int ones_x = floor % 10 * 0x26;
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+        }
+
+        if (floor >= 10 && floor < 100) {
+            x -= 0x26;
+            const int tens_x = floor / 10 * 0x26;
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+            const int ones_x = floor % 10 * 0x26;
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x + 0x26, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+        }
+
+        if (floor >= 100) {
+            const int hundreds = floor / 100;
+            const int hundreds_x = hundreds * 0x26;
+
+            floor -= hundreds * 100;
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x - 0x39, 0xAA, 0x26, 0x32), CRect_i_(hundreds_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+            const int tens_x = floor / 10 * 0x26;
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x - 0x13, 0xAA, 0x26, 0x32), CRect_i_(tens_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+            const int ones_x = floor % 10 * 0x26;
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(x + 0x13, 0xAA, 0x26, 0x32), CRect_i_(ones_x, 0x32, 0x26, 0x32), static_cast<unsigned char>(alpha));
+        }
+
+        if (ura != 0) {
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0x10E, 0xE6, 0x64, 0x32), CRect_i_(0x114, 0x7C, 0x64, 0x32), static_cast<unsigned char>(alpha));
+            return;
+        }
+
+        if (UserStatus->res_limit_zone_current >= 0) {
+            AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(0xC8, 0xE6, 0xF0, 0x32), CRect_i_(0, 0x7C, 0xF0, 0x32), static_cast<unsigned char>(alpha));
+        }
+    }
+
+    static void HitValue(const CHitValue &value, const std::array<int, 4> &screen) {
+        const auto &[digits, digit_angle, alpha, texel] = std::tie(value.digits, value.digit_angle, value.alpha, value.texel);
+        ScopedMenuTree tree;
+        CTexture      *digit_texture = TexManager.GetTexture("stayframe", -1);
+        CTexture      *mark_texture = TexManager.GetTexture("itempack", -1);
+
+        if (digits[0] == -2) {
+            int bounce = static_cast<int>(48.0f * sinf(digit_angle[0]));
+            AddMenuSpritePlain(tree.Parent(), mark_texture, CRect_i_(screen[0], screen[1] - bounce - 48, 72, 24), CRect_i_(0, 128, 72, 24), static_cast<u8>(alpha));
+            return;
+        }
+
+        for (int place = 0; place < 5; place++) {
+            if (digits[place] == -1) {
+                continue;
+            }
+
+            int bounce = static_cast<int>(48.0f * sinf(digit_angle[place]));
+            AddMenuSpritePlain(tree.Parent(), digit_texture, CRect_i_(screen[0] - place * texel.width, screen[1] - bounce - 48, texel.width, texel.height), CRect_i_(texel.x + digits[place] * texel.width, texel.y, texel.width, texel.height), static_cast<u8>(alpha));
+        }
+    }
+
+    static void WeaponGauge(int gauge_alpha) {
+        DrawMenuTree([&](ui::node::Control &parent) {
+            const auto alpha = static_cast<unsigned char>(gauge_alpha);
+
+            if (static_cast<int>(BtActStatus.action_gauge) >= 100) {
+                if (BtActStatus.gauge_flash == 0) {
+                    AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0, 0x80, 0x1C), alpha);
+                } else {
+                    AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x1C, 0x80, 0x1C), alpha);
+                }
+            }
+
+            float wear = BtActStatus.action_gauge;
+
+            if (static_cast<int>(wear) < 100) {
+                int left = static_cast<int>(wear);
+
+                AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x54, 0x80, 0x1C), alpha);
+                AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x42, SCREEN_HEIGHT - 0x34, left, 0x1C), CRect_i_(0x1A, 0x38, left, 0x1C), alpha);
+            }
+        });
+    }
+
+    inline static spRGBA ELife1 = {.r = 0xFF, .g = 0x00, .b = 0x00, .a = 0x80};
+    inline static spRGBA ELife2 = {.r = 0xFF, .g = 0xB4, .b = 0x00, .a = 0x80};
+    inline static spRGBA ELifeB1 = {.r = 0x80, .g = 0x9B, .b = 0xFF, .a = 0x80};
+    inline static spRGBA ELifeB2 = {.r = 0x80, .g = 0x9B, .b = 0xFF, .a = 0x80};
+    inline static spRGBA ELifeN1 = {.r = 0x00, .g = 0x00, .b = 0x20, .a = 0x80};
+
+    static void DrawTargetLife() {
+        CRect_i_ border;
+        CRect_i_ ground;
+        CRect_i_ life;
+
+        if (EnemyLifeGage.on == 0) {
+            return;
+        }
+
+        if (EnemyLifeGage.draw == 0) {
+            return;
+        }
+
+        s32 x = EnemyLifeGage.x - 32;
+
+        EnemyLifeGage.y = (EnemyLifeGage.y >> 1) << 1;
+
+        auto width = static_cast<s32>(64.0f / EnemyLifeGage.life_max * EnemyLifeGage.life);
+
+        if (x >= 577 || x < 0) {
+            return;
+        }
+
+        if (EnemyLifeGage.y >= 481 || EnemyLifeGage.y < 0) {
+            return;
+        }
+
+        border.x = x - 1;
+        border.y = EnemyLifeGage.y - 1;
+        border.width = 66;
+        border.height = 6;
+        ground.x = x;
+        ground.y = EnemyLifeGage.y;
+        ground.width = 64;
+        ground.height = 4;
+        life.x = x;
+        life.y = EnemyLifeGage.y;
+        life.width = width;
+        life.height = 4;
+
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuGradation(parent, border, ELifeB1, ELifeB2, ELifeB1, ELifeB2);
+            AddMenuGradation(parent, ground, ELifeN1, ELifeN1, ELifeN1, ELifeN1);
+            AddMenuGradation(parent, life, ELife1, ELife2, ELife1, ELife2);
+        });
+    }
+};
+
+// The dungeon's HUD as it was drawn before its documents, word for word.
+struct RetailHud {
+    using StatusColorRgba = std::array<u8, 4>;
+
+    inline static StatusColorRgba statusRGBColor_life = {0x40, 0xC1, 0x82, 0x80};
+    inline static StatusColorRgba statusRGBColor_weapon = {0xFF, 0x80, 0x00, 0x80};
+    inline static StatusColorRgba statusRGBColor_30 = {0xFF, 0x00, 0xC6, 0x80};
+    inline static StatusColorRgba statusRGBColor_15 = {0xFF, 0x00, 0x00, 0x80};
+    inline static StatusColorRgba statusRGBColor_life_2 = {0x00, 0x81, 0xFF, 0x80};
+    inline static StatusColorRgba statusRGBColor_weapon_2 = {0xFF, 0x20, 0x00, 0x80};
+    inline static StatusColorRgba statusRGBColor_30_2 = {0x3F, 0x00, 0x31, 0x80};
+    inline static StatusColorRgba statusRGBColor_15_2 = {0x3F, 0x00, 0x00, 0x80};
+
+    static u8 *BtGetStatusPal(int bar, float max, float value) {
+        if (!(value <= 0.2f * max)) {
+            return bar == 0 ? statusRGBColor_life.data() : statusRGBColor_weapon.data();
+        }
+
+        if (value <= 0.3f * max && !(value <= 0.15f * max)) {
+            return statusRGBColor_30.data();
+        }
+
+        return statusRGBColor_15.data();
+    }
+
+    static u8 *BtGetStatusPal2(int bar, float max, float value) {
+        if (!(value <= 0.2f * max)) {
+            return bar == 0 ? statusRGBColor_life_2.data() : statusRGBColor_weapon_2.data();
+        }
+
+        if (value <= 0.3f * max && !(value <= 0.15f * max)) {
+            return statusRGBColor_30_2.data();
+        }
+
+        return statusRGBColor_15_2.data();
+    }
+
+    static int AddValuePrint(ui::node::Control &parent, int x, int y, int value, int palette, unsigned char alpha) {
+        CTexture *texture = TexManager.GetTexture("stayframe", -1);
+        const int source_y = (palette * 12) + 0xB0;
+        int       hundreds_shown = 0;
+        int       digit = value / 100;
+
+        if (digit > 0) {
+            AddMenuSpritePlain(parent, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
+            value -= digit * 100;
+            x += 12;
+            hundreds_shown++;
+        }
+
+        digit = value / 10;
+        AddMenuSpritePlain(parent, texture, CRect_i_(x, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
+        digit = value % 10;
+        AddMenuSpritePlain(parent, texture, CRect_i_(x + 12, y, 12, 12), CRect_i_(digit * 12, source_y, 12, 12), static_cast<unsigned char>(alpha));
+        return hundreds_shown + 2;
+    }
+
+    static void AddStatusBarFill(ui::node::Control &parent, int frame_y, int cells, float value, float max, spRGBA *left, spRGBA *right) {
+        const int trough = cells * 4 - 5;
+        const int length = std::clamp(static_cast<int>(static_cast<float>(trough) * value / max), 0, trough);
+
+        AddMenuGradation(parent, CRect_i_(0x33, frame_y + 4, length, 7), *left, *right, *left, *right);
+    }
+
+    static void topStatusInfo(int y, int selected_item, int floor) {
+        const int chara = UserStatus->cur_chara;
+        if (chara < 0 || chara >= 6) {
+            return;
+        }
+
+        const int weapon_slot = UserStatus->equipped_weapon_slot[chara];
+        if (weapon_slot < 0 || weapon_slot >= 11) {
+            return;
+        }
+
+        const int georama = UserStatus->cur_georama;
+        if (georama < 0 || georama >= 7) {
+            return;
+        }
+
+        ui::node::Root     root;
+        ui::node::Control &parent = root.Content();
+
+        y -= 10;
+        y += BtActStatus.hud_shake_y;
+        CTexture *icons = TexManager.GetTexture(const_cast<char *>("itempack"), -1);
+        CTexture *frame = TexManager.GetTexture(const_cast<char *>("stayframe"), -1);
+
+        float life = UserStatus->hp[chara];
+        float life_max = UserStatus->max_hp[chara];
+        int   length = static_cast<int>(0.74f * life_max);
+
+        length = std::max(length, 2);
+
+        int cells = (length >> 2) + 1;
+
+        cells = std::max(cells, 2);
+
+        int alpha = 0x80;
+
+        if (life <= 0.2f * life_max) {
+            alpha = statusAlarmRate;
+        }
+
+        auto *upper = reinterpret_cast<spRGBA *>(BtGetStatusPal(0, life_max, life));
+        auto *lower = reinterpret_cast<spRGBA *>(BtGetStatusPal2(0, life_max, life));
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x30, y, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
+
+        for (int i = 0; i < cells - 2; i++) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(i * 4 + 0x34, y, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
+        }
+
+        AddMenuSpritePlain(parent, icons, CRect_i_((cells - 1) * 4 + 0x30, y, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
+
+        if (life > 0.0f) {
+            AddStatusBarFill(parent, y, cells, life, life_max, upper, lower);
+        }
+
+        cells = (cells - 1) * 4 + 0x38;
+        cells += AddValuePrint(parent, cells, y + 7, static_cast<int>(life), 0, alpha) * 10;
+        AddMenuSpritePlain(parent, frame, CRect_i_(cells, y + 7, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), static_cast<unsigned char>(alpha));
+        AddValuePrint(parent, cells + 10, y + 7, static_cast<int>(life_max), 0, alpha);
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y, 0x10, 0x10), CRect_i_(0x40, 0xA0, 0x10, 0x10), static_cast<unsigned char>(alpha));
+
+        WEAPON_HAVE *weapon = &UserStatus->chara_weapons[chara][weapon_slot];
+        float        durability_max = weapon->durability;
+        float        durability = weapon->durability_f;
+        float        bar = 1.4949495f * durability_max;
+        length = static_cast<int>(bar);
+
+        length = std::max(length, 2);
+
+        cells = (length >> 2) + 2;
+
+        cells = std::max(cells, 2);
+
+        alpha = 0x80;
+
+        if (durability <= 0.2f * durability_max) {
+            alpha = statusAlarmRate;
+        }
+
+        upper = reinterpret_cast<spRGBA *>(BtGetStatusPal(1, durability_max, durability));
+        lower = reinterpret_cast<spRGBA *>(BtGetStatusPal2(1, durability_max, durability));
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x30, y + 0x11, 4, 0x10), CRect_i_(0x68, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
+
+        for (int i = 0; i < cells - 2; i++) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(i * 4 + 0x34, y + 0x11, 4, 0x10), CRect_i_(0x6C, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
+        }
+
+        AddMenuSpritePlain(parent, icons, CRect_i_((cells - 1) * 4 + 0x30, y + 0x11, 4, 0x10), CRect_i_(0x70, 0x70, 4, 0x10), static_cast<unsigned char>(alpha));
+
+        if (durability > 0.0f) {
+            AddStatusBarFill(parent, y + 0x11, cells, durability, durability_max, upper, lower);
+        }
+
+        int exp_max = GetWeaponMaxExp(weapon);
+        int width = static_cast<int>(bar);
+        AddMenuBox(parent, CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (width - 1) * 16, 0x10), 0x40, 0x40, 0x40, alpha);
+
+        if (weapon->experience > 0) {
+            int filled = static_cast<int>(static_cast<float>(weapon->experience) * (static_cast<float>(width) / static_cast<float>(exp_max)));
+            AddMenuBox(parent, CRect_i_(0x340, ((y + 0x1F) >> 1) * 16, (filled - 1) * 16, 0x10), 0, 0xA2, 0xFF, alpha);
+        }
+
+        cells = (cells - 1) * 4 + 0x38;
+        int shown = static_cast<int>(durability);
+
+        if (durability - static_cast<float>(shown) > 0.0f) {
+            shown++;
+        }
+
+        cells += AddValuePrint(parent, cells, y + 0x18, shown, 0, alpha) * 10;
+        AddMenuSpritePlain(parent, frame, CRect_i_(cells, y + 0x18, 0xC, 0xC), CRect_i_(0x78, 0xB0, 0xC, 0xC), static_cast<unsigned char>(alpha));
+        AddValuePrint(parent, cells + 10, y + 0x18, static_cast<int>(durability_max), 0, alpha);
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y + 0x10, 0x10, 0x10), CRect_i_(0x40, 0xB0, 0x10, 0x10), static_cast<unsigned char>(alpha));
+
+        float water_max = UserStatus->water_max[chara];
+        float water = UserStatus->water_now[chara];
+        alpha = 0x80;
+
+        if (water < 0.15f * water_max) {
+            alpha = statusAlarmRate;
+        }
+
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x20, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x84, 0x12, 0x14), static_cast<unsigned char>(alpha));
+        int drops = static_cast<int>(water_max) / 10;
+
+        for (cells = 0; cells < drops; cells++) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(cells * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0x98, 0x12, 0x14), static_cast<unsigned char>(alpha));
+        }
+
+        if (static_cast<int>(water_max) % 10 != 0) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(drops * 0x12 + 0x32, y + 0x22, 0x12, 0x14), CRect_i_(0x64, 0xAC, 0x18, 0x14), static_cast<unsigned char>(alpha));
+        }
+
+        int full_drops = static_cast<int>(water) / 10;
+
+        for (cells = 0; cells < full_drops; cells++) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(cells * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(0, 0x48, 0x10, 0x14), static_cast<unsigned char>(0x50));
+        }
+
+        int leftover = static_cast<int>(water) % 10;
+
+        if (leftover != 0) {
+            const int drop_u = (3 - static_cast<int>(static_cast<float>(leftover) / 2.5f)) * 16;
+            AddMenuSpritePlain(parent, icons, CRect_i_(full_drops * 0x12 + 0x33, y + 0x22, 0x10, 0x14), CRect_i_(drop_u, 0x48, 0x10, 0x14), static_cast<unsigned char>(0x50));
+        }
+
+        static float popupYRate = -PI;
+        popupYRate += 0.20943952f;
+
+        if (!(popupYRate < PI)) {
+            popupYRate -= TWO_PI;
+        }
+
+        static float popupRGBRate = -PI;
+        popupRGBRate += SIXTEENTH_PI;
+
+        if (!(popupRGBRate < 0.0f)) {
+            popupRGBRate -= PI;
+        }
+
+        ITEM_PACK *pack = &UserStatus->item_pack;
+
+        for (int i = 0; i < 3; i++) {
+            int bob = 0;
+            int glow = 0;
+
+            if (BtBySpeedFlag != 0 && pack->quick_item_slot[i] == ITEM_UNUSED_156) {
+                glow = static_cast<int>(64.0f * std::sin(popupRGBRate)) + 0x3F;
+                bob = 0;
+            }
+
+            AddMenuSpritePlain(parent, icons, CRect_i_(i * 40 + 0x126, y + 2, 0x24, 0x24), CRect_i_(0x24, 0x5C, 0x24, 0x24), static_cast<unsigned char>(glow + 0x80));
+
+            if (pack->quick_item_slot[i] != -1) {
+                AddMenuSpritePlain(parent, icons, CRect_i_(i * 40 + 0x128, y + 4 + bob, 0x1F, 0x1F), CRect_i_((i << 5) + 0x20, 0, 0x1F, 0x1F), 0x80);
+
+                if (pack->quick_item_qty[i] > 1) {
+                    int tens = pack->quick_item_qty[i] / 10;
+
+                    if (tens > 0) {
+                        AddMenuSpritePlain(parent, frame, CRect_i_(i * 40 + 0x12F, y + 0x17, 0xC, 0xC), CRect_i_(tens * 12, 0xD4, 0xC, 0xC), 0x80);
+                    }
+
+                    AddMenuSpritePlain(parent, frame, CRect_i_(i * 40 + 0x13B, y + 0x17, 0xC, 0xC), CRect_i_(pack->quick_item_qty[i] % 10 * 12, 0xD4, 0xC, 0xC), 0x80);
+                }
+            }
+        }
+
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x1FC, y, 0x66, 0x29), CRect_i_(0x9A, 1, 0x66, 0x29), 0x80);
+
+        if (BtUraDongeon != 0) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(0x23C, y, 0x26, 0x29), CRect_i_(0xDA, 0x2B, 0x26, 0x29), 0x80);
+        }
+
+        if (BtEquipMasuisyou != 0) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(0x1FE, y + 5, 0x20, 0x20), CRect_i_(0, 0xA0, 0x20, 0x20), 0x80);
+        }
+
+        if (BtEquipMap != 0) {
+            AddMenuSpritePlain(parent, icons, CRect_i_(0x21E, y + 5, 0x20, 0x20), CRect_i_(0x20, 0xA0, 0x20, 0x20), 0x80);
+        }
+
+        int last_floor = maxFloorTbl__3[georama];
+
+        if (floor + 1 == last_floor) {
+            AddMenuSpritePlain(parent, frame, CRect_i_(0x23C, y + 0x12, 0x26, 0x11), CRect_i_(0x78, 0x9E, 0x26, 0x12), 0x80);
+        } else {
+            const int x = floor + 1 >= 10 ? 0x245 : 0x23F;
+
+            int number_y = y + 0x12;
+
+            if (floor + 1 >= 10) {
+                AddMenuSpritePlain(parent, frame, CRect_i_(x - 4, number_y, 0xE, 0x11), CRect_i_((floor + 1) / 10 * 12, 0x9E, 0xC, 0x12), 0x80);
+            }
+
+            AddMenuSpritePlain(parent, frame, CRect_i_(x + 9, number_y, 0xE, 0x11), CRect_i_((floor + 1) % 10 * 12, 0x9E, 0xC, 0x12), 0x80);
+        }
+
+        selected_item *= 40;
+        AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0xFC, y, 0x10, 0x10), CRect_i_(0x4A, 0x48, 0x10, 0x10), 0x80);
+        AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0x113, y, 0x10, 0x10), CRect_i_(0x5A, 0x48, 0x10, 0x10), 0x80);
+        AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0xFC, y + 0x16, 0x10, 0x10), CRect_i_(0x4A, 0x58, 0x10, 0x10), 0x80);
+        AddMenuSpritePlain(parent, frame, CRect_i_(selected_item + 0x113, y + 0x16, 0x10, 0x10), CRect_i_(0x5A, 0x58, 0x10, 0x10), 0x80);
+
+        y -= BtActStatus.hud_shake_y;
+        alpha = y + 0x6A;
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x18, 0x1AC, 0x2A, 0x1D), CRect_i_(0x78, 0x37, 0x2A, 0x1D), static_cast<unsigned char>(alpha));
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x45, 0x1A8, 0x2B, 0x10), CRect_i_(0xA2, 0x37, 0x2B, 0x10), static_cast<unsigned char>(alpha));
+        int u = 0;
+        int v = 0;
+        int item = UserStatus->chara_weapons[chara][weapon_slot].item_no;
+
+        if (item == defWeapon__2[chara] + 1) {
+            v = 0x20;
+        }
+
+        if (item == defWeapon__2[chara]) {
+            u = 0x20;
+            v = 0x20;
+        }
+
+        AddMenuSpritePlain(parent, icons, CRect_i_(0x1D, 0x1A4, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20), static_cast<unsigned char>(alpha));
+
+        root.Layout();
+        root.Draw(*TreeCanvas());
+    }
+
+    static void BtStatusErrDraw(int y) {
+        ScopedMenuTree tree;
+
+        CTexture                                   *texture = TexManager.GetTexture("itempack", -1);
+        constexpr std::array<int, 5>                status_flags = {AILMENT_FREEZE, AILMENT_STAMINA, AILMENT_POISON, AILMENT_CURSE, AILMENT_GOO};
+        constexpr std::array<std::array<int, 2>, 5> icon_cells = {
+            {
+             {1, 0},
+             {0, 1},
+             {1, 1},
+             {1, 2},
+             {0, 2},
+             }
+        };
+        const int status = UserStatus->ailments[static_cast<int>(UserStatus->cur_chara)];
+
+        for (int icon = 4; icon >= 0; icon--) {
+            if (status & status_flags[icon]) {
+                AddMenuSpritePlain(tree.Parent(), texture, CRect_i_(430, y - 10, 62, 35), CRect_i_((icon_cells[icon][0] * 62) + 132, (icon_cells[icon][1] * 36) + 84, 62, 36), 0x80);
+            }
+        }
+    }
+};
 #pragma clang diagnostic pop
 
 } // namespace
@@ -2973,8 +3726,8 @@ public:
     void DrawTextureShaded(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Corners &colours) override {
         ops.push_back({"shaded", dest, source, colours.top_left, texture.id, colours.bottom_right, colours});
     }
-    void DrawTextureTurned(const TextureRef &, const Rect2 &dest, const Rect2 &, const Color &, const Turn &) override {
-        ops.push_back({"turned", dest});
+    void DrawTextureTurned(const TextureRef &texture, const Rect2 &dest, const Rect2 &source, const Color &color, const Turn &turn) override {
+        ops.push_back({.kind = "turned", .rect = dest, .source = source, .color = color, .picture = texture.id, .turn = turn});
     }
     void DrawQuads(const TextureRef &, std::span<const QuadVertex>) override { ops.push_back({"quads", {}}); }
     void PushClip(const Rect2 &) override {}
@@ -2990,6 +3743,7 @@ public:
         std::uint64_t picture = 0;
         Color       right{};
         Corners     corners{};
+        Turn        turn{};
     };
     std::vector<Op> ops;
 };
@@ -6824,6 +7578,391 @@ TEST(MenuTree, TheShippedEventItemBoardDrawsWhatRetailDrew) {
     EXPECT_EQ(place("slot_hand"), (Rect2{6, 0x3C, 32, 32}));
     EXPECT_EQ(place("words"), (Rect2{20, 146, 0, 0}));
     EXPECT_EQ(place("bar_place").y, 0x3C);
+}
+
+// What's drawn the old way and from the documents, the same pieces in the same order; which of the new way's pictures stands for each of the old way's is
+// kept, as the two name them differently.
+class SamePieces {
+public:
+    void Check(const std::function<void()> &was, const std::function<void()> &now) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            was();
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            now();
+        }
+        // What's of no width or not opaque at all isn't drawn by either, nor what stands a screen past the right edge, where a tiled picture stops.
+        const auto nothing = [](const RecordingCanvas::Op &op) { return op.rect.w == 0.0f || op.rect.x >= 1280.0f || (op.kind == "plain" && op.color.a == 0.0f); };
+        std::erase_if(before.ops, nothing);
+        std::erase_if(after.ops, nothing);
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}, {}", i, before.ops[i].kind));
+            const RecordingCanvas::Op &a = after.ops[i];
+            const RecordingCanvas::Op &b = before.ops[i];
+            ASSERT_EQ(a.kind, b.kind);
+            ASSERT_EQ(a.rect, b.rect);
+            ASSERT_EQ(a.source, b.source);
+            ASSERT_EQ(a.turn, b.turn);
+            ASSERT_EQ(m_pictures.try_emplace(b.picture, a.picture).first->second, a.picture);
+            const auto near = [](const Color &one, const Color &other) {
+                return std::abs(one.r - other.r) < 1e-5f && std::abs(one.g - other.g) < 1e-5f && std::abs(one.b - other.b) < 1e-5f && std::abs(one.a - other.a) < 1e-5f;
+            };
+            ASSERT_TRUE(near(a.color, b.color));
+            ASSERT_TRUE(near(a.corners.top_left, b.corners.top_left) && near(a.corners.top_right, b.corners.top_right));
+            ASSERT_TRUE(near(a.corners.bottom_left, b.corners.bottom_left) && near(a.corners.bottom_right, b.corners.bottom_right));
+            pieces++;
+        }
+    }
+
+    /** How many pictures have been told apart, and whether none stands for two. */
+    std::size_t Pictures() const {
+        std::set<std::uint64_t> seen;
+        for (const auto &[old_one, new_one] : m_pictures) {
+            seen.insert(new_one);
+        }
+        return seen.size() == m_pictures.size() ? seen.size() : 0;
+    }
+
+    int pieces = 0;
+
+private:
+    std::map<std::uint64_t, std::uint64_t> m_pictures;
+};
+
+// Textures of these names held by the game while in scope, the ones before them again after.
+class HeldTextures {
+public:
+    explicit HeldTextures(std::initializer_list<const char *> names) : m_count(names.size()), m_max(game::TexManager.texture_max) {
+        std::copy_n(&game::TexManager.textures[3], m_count, std::back_inserter(m_were));
+        int index = 3;
+        for (const char *name : names) {
+            game::TexManager.textures[index] = {};
+            game::TexManager.textures[index].block = -1;
+            std::strcpy(game::TexManager.textures[index].name, name);
+            index++;
+        }
+        game::TexManager.texture_max = std::max<decltype(m_max)>(m_max, index);
+    }
+    HeldTextures(const HeldTextures &) = delete;
+    HeldTextures &operator=(const HeldTextures &) = delete;
+    ~HeldTextures() {
+        std::ranges::copy(m_were, &game::TexManager.textures[3]);
+        game::TexManager.texture_max = m_max;
+    }
+
+private:
+    std::size_t                            m_count;
+    decltype(game::TexManager.texture_max) m_max;
+    std::vector<game::CTexture>            m_were;
+};
+
+// The minimap: every strength it's drawn at, found and unfound cells with a map and the crystal and without, and everything that shows on it.
+TEST(MenuTree, TheShippedMinimapDrawsWhatRetailDrew) {
+    ReadShipped("game.minimap.json");
+    const HeldTextures held{"minimap1", "itempack"};
+    GameScreen         screen("game:minimap");
+    SamePieces         same;
+    auto              &map = game::MainDungeonMap;
+    auto              &monsters = game::MainMonstorUnit;
+    auto              &items = game::MainRandomItem;
+    for (int i = 0; i < 400; i++) {
+        map.cells[i].parts_no = i % 5 == 3 ? game::MAP_PARTS_NONE : i % 7;
+        map.cells[i].direction = i % 4;
+        map.mask[i] = i % 3 == 0 ? 1 : 0;
+    }
+    for (int i = 0; i < 7; i++) {
+        map.parts[i].direction_offset = i * 4;
+    }
+    const auto place = [](float *pos, int i) {
+        pos[0] = static_cast<float>((i * 613) % 3000) + 0.7f;
+        pos[1] = 0.0f;
+        pos[2] = static_cast<float>((i * 977) % 3000) + 3.3f;
+    };
+    for (int i = 0; i < 3; i++) {
+        map.trap_circle[i].state = i % 2;
+        place(map.trap_circle[i].pos, i + 1);
+    }
+    for (int i = 0; i < 24; i++) {
+        map.boxes[i].used = i % 4 != 0;
+        map.boxes[i].closed = i % 5 != 0;
+        place(map.boxes[i].pos, i + 10);
+    }
+    for (int i = 0; i < 8; i++) {
+        map.atra[i].used = i % 3 != 0;
+        place(map.atra[i].pos, i + 40);
+    }
+    for (int i = 0; i < 16; i++) {
+        monsters.monster[i].state = static_cast<decltype(monsters.monster[i].state)>(i % 4 - 1);
+        monsters.monster[i].revealed = i % 5 != 0;
+        float pos[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+        place(pos, i + 60);
+        monsters.chara[i][0].SetPosition(pos);
+    }
+    for (int i = 0; i < 32; i++) {
+        items.id[i] = i % 3 - 1;
+        items.amount[i] = i % 2 == 0 ? -1 : 20;
+        place(items.position[i], i + 90);
+    }
+    const auto were = std::tuple{game::UserStatus, game::BtEquipMap, game::BtEquipMasuisyou};
+    auto       status = std::make_unique<game::CUserStatus>();
+    game::UserStatus = status.get();
+    for (int option = 0; option < 4; option++) {
+        for (const auto &[has_map, crystal] : {std::pair{0, 0}, std::pair{1, 0}, std::pair{0, 1}, std::pair{1, 1}}) {
+            for (int step = 0; step < 6; step++) {
+                SCOPED_TRACE(std::format("option {} map {} crystal {} step {}", option, has_map, crystal, step));
+                status->minimap_status = option;
+                game::BtEquipMap = has_map;
+                game::BtEquipMasuisyou = crystal;
+                float pos[4] = {0.0f, 0.0f, 0.0f, 1.0f};
+                place(pos, step * 7);
+                const float angle = static_cast<float>(step) * 1.1f - 3.0f;
+                same.Check(
+                    [&] {
+                        float given[4] = {pos[0], pos[1], pos[2], pos[3]};
+                        game::RetailDungeon::DrawMiniMap(&map, given, angle);
+                        game::RetailDungeon::DrawMapSymbol(&monsters);
+                        game::RetailDungeon::MapSymbolDraw(items);
+                    },
+                    [&] {
+                        map.SetMiniMap(screen.Values(), pos, angle);
+                        monsters.SetMapSymbols(screen.Values());
+                        items.SetMapSymbols(screen.Values());
+                        game::DrawGameScreen(screen);
+                    });
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+    std::tie(game::UserStatus, game::BtEquipMap, game::BtEquipMasuisyou) = were;
+    EXPECT_GT(same.pieces, 10000);
+    EXPECT_EQ(same.Pictures(), 2u);
+}
+
+// The floor's card, in each language and dungeon and for floors of one to three digits; a hit's number as it hops; the weapon's gauge as it fills; and the
+// target's life.
+TEST(MenuTree, TheShippedDungeonPiecesDrawWhatRetailDrew) {
+    for (const char *name : {"game.floor_card.json", "game.hit_value.json", "game.weapon_gauge.json", "game.enemy_gauge.json", "game.lock_on.json", "game.pause.json"}) {
+        ReadShipped(name);
+    }
+    const HeldTextures  held{"floorname", "itempack", "stayframe", "wepready"};
+    game::CTexture     *card = &game::TexManager.textures[3];
+    game::RetailDungeon::TEX_WepGage = &game::TexManager.textures[6];
+    const auto were = std::tuple{game::UserStatus, game::LanguageCode, game::BtActStatus.action_gauge, game::BtActStatus.gauge_flash};
+    auto       status = std::make_unique<game::CUserStatus>();
+    game::UserStatus = status.get();
+    SamePieces same;
+
+    for (int language = 0; language < 7; language++) {
+        game::LanguageCode = language;
+        for (int dungeon = 0; dungeon < 7; dungeon++) {
+            for (const int floor : {0, 8, 9, 14, 22, 98, 99, 104, 119}) {
+                if (dungeon == game::DUNGEON_GALLERY_OF_TIME && floor > 23) {
+                    continue;
+                }
+                for (const auto &[other_side, limit] : {std::pair{0, -1}, std::pair{1, 2}, std::pair{0, 2}}) {
+                    SCOPED_TRACE(std::format("language {} dungeon {} floor {} side {} limit {}", language, dungeon, floor, other_side, limit));
+                    status->res_limit_zone_current = limit;
+                    const int alpha = 4 + floor;
+                    same.Check([&] { game::RetailDungeon::StartMessageDraw(card, dungeon, floor, other_side, alpha); }, [&] { game::StartMessageDraw(card, dungeon, floor, other_side, alpha); });
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+
+    GameScreen numbers("game:hit_value");
+    for (const int kind : {game::HIT_VALUE_ZERO, game::HIT_VALUE_MONSTER, game::HIT_VALUE_GOLD, game::HIT_VALUE_PLAYER}) {
+        for (const int amount : {0, 7, 43, 105, 2060, 31415}) {
+            game::CHitValue value{};
+            sceVu0FVECTOR   pos = {1.0f, 2.0f, 3.0f, 1.0f};
+            value.EntryValue(pos, amount, kind, nullptr);
+            for (int step = 0; step < 60 && value.active != 0; step++) {
+                SCOPED_TRACE(std::format("kind {} amount {} step {}", kind, amount, step));
+                const std::array<int, 4> at{300 + step, 211 - step, 0, 0};
+                same.Check([&] { game::RetailDungeon::HitValue(value, at); },
+                           [&] {
+                               value.SetValues(numbers.Values(), at[0], at[1]);
+                               game::DrawGameScreen(numbers);
+                           });
+                if (HasFatalFailure()) {
+                    return;
+                }
+                value.Step();
+            }
+        }
+    }
+
+    GameScreen gauge("game:weapon_gauge");
+    for (const int flash : {0, 1}) {
+        for (const int alpha : {0x80, 0x43, 0x08}) {
+            for (const float charge : {0.0f, 0.7f, 1.0f, 37.4f, 99.6f, 100.0f, 104.0f}) {
+                SCOPED_TRACE(std::format("charge {} flash {} alpha {}", charge, flash, alpha));
+                game::BtActStatus.action_gauge = charge;
+                game::BtActStatus.gauge_flash = flash;
+                same.Check([&] { game::RetailDungeon::WeaponGauge(alpha); },
+                           [&] {
+                               game::SetWeaponGauge(gauge.Values(), charge, flash != 0, alpha);
+                               game::DrawGameScreen(gauge);
+                           });
+                if (HasFatalFailure()) {
+                    return;
+                }
+            }
+        }
+    }
+    // Below nothing, where the old call's rectangle ran back from its left edge, as did what it drew of the picture.
+    game::SetWeaponGauge(gauge.Values(), -5.0f, false, 0x80);
+    ASSERT_TRUE(gauge.Update());
+    EXPECT_EQ(gauge.PlaceOf("weapon_gauge/charge"), (Rect2{0x42 - 5, 0x1AC, 5, 0x1C}));
+    EXPECT_EQ(gauge.Tree()->Find<TextureRect>("weapon_gauge/charge")->region, (Rect2{0x1A - 5, 0x38, 5, 0x1C}));
+
+    struct Save {
+        game::CSaveData *was = game::SaveData;
+        ~Save() { game::SaveData = was; }
+    } restore_save;
+    auto save = std::make_unique<game::CSaveData>();
+    game::SaveData = save.get();
+    for (const int x : {31, 32, 250, 608, 609}) {
+        for (const int y : {-3, 0, 41, 480, 483}) {
+            for (const int life : {0, 1, 30, 70}) {
+                SCOPED_TRACE(std::format("target at {}, {} with {} of 70", x, y, life));
+                const game::ENEMY_LIFE_GAGE target{.life_max = 70, .life = life, .x = x, .y = y, .on = 1, .draw = 1};
+                game::ENEMY_LIFE_GAGE       left{};
+                same.Check(
+                    [&] {
+                        game::EnemyLifeGage = target;
+                        game::RetailDungeon::DrawTargetLife();
+                        left = game::EnemyLifeGage;
+                    },
+                    [&] {
+                        game::EnemyLifeGage = target;
+                        game::DrawTargetLife();
+                    });
+                if (HasFatalFailure()) {
+                    return;
+                }
+                EXPECT_EQ(game::EnemyLifeGage.y, left.y);
+            }
+        }
+    }
+    game::EnemyLifeGage = {};
+    std::tie(game::UserStatus, game::LanguageCode, game::BtActStatus.action_gauge, game::BtActStatus.gauge_flash) = were;
+    EXPECT_GT(same.pieces, 5000);
+    EXPECT_EQ(same.Pictures(), 5u) << "four pictures, and a shade's, which has none";
+
+    GameScreen corners("game:lock_on");
+    GameScreen pause("game:pause");
+    EXPECT_EQ(corners.Tree()->Find<TextureRect>("lock_on/top_left")->region, (Rect2{0, 0x20, 0x10, 0x10}));
+    EXPECT_EQ(corners.Tree()->Find<TextureRect>("lock_on/top_right")->region, (Rect2{0, 0, 0x10, 0x10}));
+    EXPECT_EQ(corners.Tree()->Find<TextureRect>("lock_on/bottom_left")->region, (Rect2{0, 0x30, 0x10, 0x10}));
+    EXPECT_EQ(corners.Tree()->Find<TextureRect>("lock_on/bottom_right")->region, (Rect2{0, 0x10, 0x10, 0x10}));
+    EXPECT_EQ(pause.PlaceOf("pause/caption"), (Rect2{0x100, 0xCC, 0x80, 0x28}));
+    EXPECT_EQ(pause.Tree()->Find<TextureRect>("pause/caption")->region, (Rect2{0, 0, 0x80, 0x28}));
+    corners.Values().Set("bottom_left", Vec2{30.0f, 90.0f});
+    ASSERT_TRUE(corners.Update());
+    EXPECT_EQ(corners.PlaceOf("lock_on/bottom_left"), (Rect2{30, 90, 0x10, 0x10}));
+    EXPECT_EQ(corners.PlaceOf("lock_on/top_left"), (Rect2{0, 0, 0x10, 0x10}));
+}
+
+// The dungeon's HUD, whole: each member's HP, weapon and water as they run low and blink, sliding in and shaking, the active items, the floor's number, what
+// the floor gives and the ailments.
+TEST(MenuTree, TheShippedDungeonHudDrawsWhatRetailDrew) {
+    for (const char *name : {"game.hud_number.json", "game.hud_gauge.json", "game.dungeon_hud.json", "game.hud_ailments.json"}) {
+        ReadShipped(name);
+    }
+    const HeldTextures held{"itempack", "stayframe"};
+    const auto         were = std::tuple{game::UserStatus, game::BtEquipMap, game::BtEquipMasuisyou, game::BtUraDongeon, game::BtBySpeedFlag, game::BtActStatus.hud_shake_y};
+    auto               status = std::make_unique<game::CUserStatus>();
+    game::UserStatus = status.get();
+    game::BtStatusAlarmInit();
+    SamePieces same;
+    struct Member {
+        float life;
+        float life_max;
+        float left;
+        int   durability;
+        int   experience;
+        float water;
+        float water_max;
+    };
+    constexpr std::array<Member, 8> members = {{{70, 70, 48.0f, 48, 60, 30.0f, 30.0f},
+                                                {14, 70, 46.4f, 48, 100, 29.6f, 34.0f},
+                                                {11, 70, 9.2f, 48, 20, 4.0f, 30.0f},
+                                                {10, 70, 7.0f, 48, 0, 0.0f, 35.0f},
+                                                {1, 50, 0.4f, 33, 50, 11.0f, 60.0f},
+                                                {0, 50, 0.0f, 20, 33, 12.4f, 62.0f},
+                                                {180, 180, 99.0f, 99, 99, 99.0f, 100.0f},
+                                                {101, 120, 400.2f, 999, 40, 57.5f, 61.0f}}};
+    int step = 0;
+    for (const int y : {32, 31, -50, -49}) {
+        for (const int shake : {0, 3, -4}) {
+            for (std::size_t i = 0; i < members.size(); i++) {
+                for (int tick = 0; tick < 4; tick++, step++) {
+                    SCOPED_TRACE(std::format("y {} shake {} member {} step {}", y, shake, i, step));
+                    const Member &member = members[i];
+                    const int     chara = step % 6;
+                    const int     slot = step % 10;
+                    status->cur_chara = static_cast<decltype(status->cur_chara)>(chara);
+                    status->equipped_weapon_slot[chara] = static_cast<std::remove_reference_t<decltype(status->equipped_weapon_slot[0])>>(slot);
+                    status->cur_georama = static_cast<decltype(status->cur_georama)>(step % 7);
+                    status->hp[chara] = static_cast<std::remove_reference_t<decltype(status->hp[0])>>(member.life);
+                    status->max_hp[chara] = static_cast<std::remove_reference_t<decltype(status->max_hp[0])>>(member.life_max);
+                    status->water_now[chara] = member.water;
+                    status->water_max[chara] = member.water_max;
+                    status->ailments[chara] = static_cast<std::remove_reference_t<decltype(status->ailments[0])>>(step % 32 == 0 ? ~0 : 1 << (step % 8));
+                    game::WEAPON_HAVE &weapon = status->chara_weapons[chara][slot];
+                    weapon.item_no = static_cast<decltype(weapon.item_no)>(game::defWeapon__2[chara] + step % 3);
+                    weapon.durability = static_cast<decltype(weapon.durability)>(member.durability);
+                    weapon.durability_f = member.left;
+                    weapon.experience = static_cast<decltype(weapon.experience)>(member.experience);
+                    for (int item = 0; item < 3; item++) {
+                        const int which = (step + item) % 4;
+                        status->item_pack.quick_item_slot[item] = static_cast<s16>(which == 0 ? -1 : which == 1 ? game::ITEM_UNUSED_156 : 150);
+                        status->item_pack.quick_item_qty[item] = static_cast<std::remove_reference_t<decltype(status->item_pack.quick_item_qty[0])>>((step * 5 + item) % 24);
+                    }
+                    game::BtEquipMap = step % 2;
+                    game::BtEquipMasuisyou = step / 2 % 2;
+                    game::BtUraDongeon = step / 3 % 2;
+                    game::BtBySpeedFlag = step % 5 != 0;
+                    game::BtActStatus.hud_shake_y = shake;
+                    game::BtStatusAlarmAnime();
+                    game::RetailHud::statusRGBColor_15[3] = static_cast<u8>(game::statusAlarmRate);
+                    const int floor = step % 3 == 0 ? game::maxFloorTbl__3[step % 7] - 1 : step % 24;
+                    same.Check(
+                        [&] {
+                            game::RetailHud::topStatusInfo(y, step % 3, floor);
+                            game::RetailHud::BtStatusErrDraw(y);
+                        },
+                        [&] {
+                            game::topStatusInfo(y, step % 3, floor);
+                            game::BtStatusErrDraw(y);
+                        });
+                    if (HasFatalFailure()) {
+                        return;
+                    }
+                }
+            }
+        }
+    }
+    std::tie(game::UserStatus, game::BtEquipMap, game::BtEquipMasuisyou, game::BtUraDongeon, game::BtBySpeedFlag, game::BtActStatus.hud_shake_y) = were;
+    EXPECT_GT(same.pieces, 10000);
+    EXPECT_EQ(same.Pictures(), 4u) << "two sheets, and a box's and a shade's, which have none";
+
+    // Experience of less than a pixel: the fill box's own way with less than nothing, back from its edge.
+    GameScreen gauge("game:hud_gauge");
+    game::SetHudGauge(gauge.Values(), "", {.now = 48.0f, .most = 48.0f, .shown = 48, .columns = 19, .track = 70, .gained = -1, .experience_y = 12, .has_gained = true});
+    ASSERT_TRUE(gauge.Update());
+    EXPECT_EQ(gauge.PlaceOf("hud_gauge/experience/track"), (Rect2{4, 12, 70, 2}));
+    EXPECT_EQ(gauge.PlaceOf("hud_gauge/experience/gained"), (Rect2{3, 12, 1, 2}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:hud_ailments",
+  "root": {
+    "type": "control", "name": "hud_ailments", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "goo", "picture": "retail:itempack", "region": [132, 156, 62, 36], "expand": true, "call": "plain", "position": [430, 0], "size": [62, 35],
+        "bind": { "visible": "goo" } },
+      { "type": "texture_rect", "name": "curse", "picture": "retail:itempack", "region": [194, 156, 62, 36], "expand": true, "call": "plain", "position": [430, 0], "size": [62, 35],
+        "bind": { "visible": "curse" } },
+      { "type": "texture_rect", "name": "poison", "picture": "retail:itempack", "region": [194, 120, 62, 36], "expand": true, "call": "plain", "position": [430, 0], "size": [62, 35],
+        "bind": { "visible": "poison" } },
+      { "type": "texture_rect", "name": "stamina", "picture": "retail:itempack", "region": [132, 120, 62, 36], "expand": true, "call": "plain", "position": [430, 0], "size": [62, 35],
+        "bind": { "visible": "stamina" } },
+      { "type": "texture_rect", "name": "freeze", "picture": "retail:itempack", "region": [194, 84, 62, 36], "expand": true, "call": "plain", "position": [430, 0], "size": [62, 35],
+        "bind": { "visible": "freeze" } }
+    ]
+  }
+}

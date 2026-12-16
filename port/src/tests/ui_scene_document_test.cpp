@@ -366,8 +366,56 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
     EXPECT_EQ(refused(R"({"id": "t:p22", "root": {"type": "texture_rect", "picture": "retail:x", "shade": [[1, 2, 3], [4, 5, 6]], "bind": {"fade": "f"}}})"), kNoFade);
     EXPECT_EQ(refused(R"({"id": "t:p23", "root": {"type": "texture_rect", "picture": "retail:x", "call": "plain", "bind": {"fade": "f"}}})"), kNoFade);
     EXPECT_EQ(refused(R"({"id": "t:p24", "root": {"type": "color_rect", "bind": {"fade": "f"}}})"), "root.bind.fade: is not a property a ColorRect binds");
+    EXPECT_EQ(refused(R"({"id": "t:p27", "root": {"type": "color_rect", "bind": {"left": "l"}}})"), "root.bind.left: is a side of a shade, and the document gives none");
+    EXPECT_EQ(refused(R"({"id": "t:p28", "root": {"type": "texture_rect", "picture": "retail:x", "call": "plain", "turn": {"pivot": [1, 2]}}})"),
+              "root.turn: is drawn in place of the call given too");
+    EXPECT_EQ(refused(R"({"id": "t:p29", "root": {"type": "texture_rect", "picture": "retail:x", "turn": {"angle": 1}}})"), "root.turn: no pivot");
+    EXPECT_EQ(refused(R"({"id": "t:p30", "root": {"type": "texture_rect", "picture": "retail:x", "bind": {"angle": "a"}}})"),
+              "root.bind.angle: is a turned picture's angle, and the document gives no turn");
+    EXPECT_EQ(refused(R"({"id": "t:p31", "root": {"type": "texture_rect", "picture": "retail:x", "stretch": "tile", "flip": ["h"]}})"),
+              "root.stretch: tiles the picture, which flip isn't for");
+    EXPECT_EQ(refused(R"({"id": "t:p35", "root": {"type": "texture_rect", "picture": "retail:x", "region": [0, 0, 1, 16], "stretch": "tile"}})"),
+              "root.stretch: tiles a region less than 4 texels across or down");
+    EXPECT_EQ(refused(R"({"id": "t:p34", "root": {"type": "texture_rect", "picture": "retail:x", "stretch": "tile", "bind": {"rows": "r"}}})"),
+              "root.bind.rows: isn't for a picture that tiles");
+    EXPECT_EQ(refused(R"({"id": "t:p32", "root": {"type": "tile_map", "picture": "retail:x"}})"), "root: no region");
+    EXPECT_EQ(refused(R"({"id": "t:p33", "root": {"type": "tile_map", "picture": "retail:x", "region": [0, 0, 8, 8], "sheet_columns": 0}})"),
+              "root.sheet_columns: is not a whole number from 1");
     EXPECT_EQ(refused(R"({"id": "t:p25", "root": {"type": "caption_title", "picture": "retail:x", "region": [0, 0, 8, 8]}})"), "root: no letters");
     EXPECT_EQ(refused(R"({"id": "t:p26", "root": {"type": "caption_title", "region": [0, 0, 8, 8], "letters": [0, 0, 8, 8]}})"), "root: no picture");
+}
+
+// A side of a shade from top to bottom keeps both its corners with no value; a turned picture's angle and a map's tiles keep to theirs.
+TEST(UiSceneDocument, ShadesSidesTurnsAndTilesKeepToTheirValues) {
+    const auto scene = ParseSceneDocument(R"({ "id": "test:turns", "root": { "type": "control", "name": "top", "children": [
+        { "type": "color_rect", "name": "bar", "shade": { "top": [255, 0, 0], "bottom": [0, 0, 255] }, "bind": { "left": "side" } },
+        { "type": "texture_rect", "name": "hand", "picture": "retail:x", "turn": { "pivot": [7, 8], "angle": 0.5, "call": "georama" }, "bind": { "angle": "facing" } },
+        { "type": "tile_map", "name": "map", "picture": "retail:x", "region": [2, 4, 16, 8], "sheet_columns": 8, "call": "plain", "bind": { "tiles": "cells" } } ] } })");
+    RecordingActions actions;
+    SceneBinds       binds;
+    auto             top = BuildScene(*scene, actions, nullptr, &binds);
+    auto            *bar = top->Find<ColorRect>("top/bar");
+    auto            *hand = top->Find<TextureRect>("top/hand");
+    auto            *map = top->Find<TileMap>("top/map");
+    ASSERT_TRUE(bar != nullptr && hand != nullptr && map != nullptr);
+    const Corners given = *bar->shade;
+    ScreenValues  values;
+    binds.Apply(values);
+    EXPECT_EQ(*bar->shade, given);
+    EXPECT_EQ(*hand->turn, (Turn{.pivot = {7.0f, 8.0f}, .angle = 0.5f, .call = TurnCall::Editor}));
+    EXPECT_EQ(map->cell, (Vec2{16.0f, 8.0f})) << "its tiles' size, with none given";
+    const Color green{0.0f, 1.0f, 0.0f, 1.0f};
+    values.Set("side", green);
+    values.Set("facing", -1.25);
+    values.Set("cells", std::vector<MapTile>{{.column = 1, .row = 2, .frame = 9}});
+    binds.Apply(values);
+    EXPECT_EQ(*bar->shade, (Corners{green, given.top_right, green, given.bottom_right}));
+    EXPECT_EQ(hand->turn->angle, -1.25f);
+    ASSERT_EQ(map->tiles.size(), 1u);
+    binds.Apply({});
+    EXPECT_EQ(*bar->shade, given);
+    EXPECT_EQ(hand->turn->angle, 0.5f);
+    EXPECT_TRUE(map->tiles.empty());
 }
 
 // A picture's fade along its top and bottom edges kept to a value, drawn as the document has it with none; and a title in the captions' lettering kept
@@ -376,6 +424,7 @@ TEST(UiSceneDocument, FadesAndCaptionTitlesKeepToTheirValues) {
     const auto scene = ParseSceneDocument(R"({ "id": "test:fades", "theme": "retail_once", "text": { "load": "LOAD" },
       "root": { "type": "control", "name": "fades", "children": [
         { "type": "texture_rect", "name": "picture", "picture": "retail:x", "bind": { "fade": "edges" } },
+        { "type": "color_rect", "name": "bar", "shade": [[255, 0, 0], [0, 0, 255]], "bind": { "left": "blink" } },
         { "type": "caption_title", "name": "title", "text": "load", "picture": "retail:x", "region": [1, 2, 80, 30], "letters": [6, 5, 72, 24], "space": 0.1,
           "bind": { "text": "said" } } ] } })");
     EXPECT_THROW(ParseThemeDocument(R"({ "schema_version": 2, "kind": "ui_theme", "id": "retail_once", "types": {} })"), std::runtime_error) << "the game's own";
@@ -395,6 +444,15 @@ TEST(UiSceneDocument, FadesAndCaptionTitlesKeepToTheirValues) {
     binds.Apply(values);
     EXPECT_FALSE(picture->shade.has_value());
     EXPECT_EQ(title->text, "LOAD");
+    auto *bar = top->Find<ColorRect>("fades/bar");
+    ASSERT_TRUE(bar != nullptr && bar->shade.has_value());
+    const Corners given = *bar->shade;
+    values.Set("blink", Color{0.0f, 1.0f, 0.0f, 0.5f});
+    binds.Apply(values);
+    EXPECT_EQ(*bar->shade, Corners::Horizontal({0.0f, 1.0f, 0.0f, 0.5f}, given.top_right));
+    values = {};
+    binds.Apply(values);
+    EXPECT_EQ(*bar->shade, given) << "the document's with no value";
     values.Set("edges", Vec2{0.25f, 1.0f});
     values.Set("said", std::string("CHARGER"));
     binds.Apply(values);

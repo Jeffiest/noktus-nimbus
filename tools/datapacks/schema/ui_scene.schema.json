@@ -396,6 +396,7 @@
             "color_rect",
             "label",
             "texture_rect",
+            "tile_map",
             "nine_patch",
             "button",
             "plate_button",
@@ -633,12 +634,58 @@
           "maxItems": 4
         },
         "stretch": {
+          "description": "How a texture rect's picture fills it: stretched, at its own size (top left or in the middle), as large as fits, or tiled from the top left.",
           "enum": [
             "scale",
             "keep",
             "keep_centered",
-            "keep_aspect_centered"
+            "keep_aspect_centered",
+            "tile"
           ]
+        },
+        "turn": {
+          "description": "A texture rect's picture turned about a point of it, from its top left, by an angle in radians, through one of retail's turned sprites; not with a call or a shade.",
+          "type": "object",
+          "properties": {
+            "pivot": {
+              "description": "The point, from its top left.",
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "angle": {
+              "type": "number"
+            },
+            "call": {
+              "description": "Which turned sprite: the menus' (as painted, opaque), the Georama editor's, or the events' pictures'.",
+              "enum": [
+                "menu",
+                "georama",
+                "event"
+              ]
+            }
+          },
+          "required": [
+            "pivot"
+          ],
+          "additionalProperties": false
+        },
+        "sheet_columns": {
+          "description": "How many tiles stand beside each other in a tile map's picture, from its region, the first.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "cell": {
+          "description": "How big a tile map's cells are drawn; left out, as big as its region.",
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 2,
+          "maxItems": 2
         },
         "expand": {
           "type": "boolean"
@@ -765,7 +812,7 @@
           "$ref": "#/$defs/ui_actions"
         },
         "bind": {
-          "description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1) on a texture_rect; number, picture, frame, rows on a sprite_number; color on a color_rect; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
+          "description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1), angle (of one with a turn) on a texture_rect; tiles on a tile_map (which tile stands in each cell, the screen's to say); number, picture, frame, rows on a sprite_number; color on a color_rect, left and right (its sides' colours) on one with a shade; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
           "type": "object",
           "propertyNames": {
             "enum": [
@@ -783,8 +830,12 @@
               "flip_h",
               "flip_v",
               "fade",
+              "angle",
+              "tiles",
               "number",
               "color",
+              "left",
+              "right",
               "text",
               "brightness",
               "lit"

@@ -1498,7 +1498,7 @@ UI_DEFS = {
     "ui_node": {"description": "A control (Builder::Build): its type, its place, its looks, its type's properties and its children, drawn after it in order.",
                 "type": "object",
                 "properties": {
-                    "type": {"enum": ["control", "panel", "color_rect", "label", "texture_rect", "nine_patch", "button", "plate_button", "progress_bar", "item_list",
+                    "type": {"enum": ["control", "panel", "color_rect", "label", "texture_rect", "tile_map", "nine_patch", "button", "plate_button", "progress_bar", "item_list",
                                       "vbox", "hbox", "margin", "center", "panel_container", "grid", "scroll", "stone_banner", "caption_title", "divider", "menu_hand",
                                       "sprite_number", "game_draw", "scene"]},
                     "name": {"description": "Its name, for a path to it (\"board/choices/take\").", "type": "string"},
@@ -1532,7 +1532,15 @@ UI_DEFS = {
                     "line_spacing": {"type": "number"},
                     "picture": {"$ref": "#/$defs/ui_picture"},
                     "region": _numbers(4, "The picture's region, x, y, width, height in texels."),
-                    "stretch": {"enum": ["scale", "keep", "keep_centered", "keep_aspect_centered"]},
+                    "stretch": {"description": "How a texture rect's picture fills it: stretched, at its own size (top left or in the middle), as large as fits, or tiled from the top left.",
+                                "enum": ["scale", "keep", "keep_centered", "keep_aspect_centered", "tile"]},
+                    "turn": {"description": "A texture rect's picture turned about a point of it, from its top left, by an angle in radians, through one of retail's turned sprites; not with a call or a shade.",
+                             "type": "object",
+                             "properties": {"pivot": _numbers(2, "The point, from its top left."), "angle": {"type": "number"},
+                                            "call": {"description": "Which turned sprite: the menus' (as painted, opaque), the Georama editor's, or the events' pictures'.", "enum": ["menu", "georama", "event"]}},
+                             "required": ["pivot"], "additionalProperties": False},
+                    "sheet_columns": {"description": "How many tiles stand beside each other in a tile map's picture, from its region, the first.", "type": "integer", "minimum": 1},
+                    "cell": _numbers(2, "How big a tile map's cells are drawn; left out, as big as its region."),
                     "expand": {"type": "boolean"},
                     "patch": {"$ref": "#/$defs/ui_margins"},
                     "draw_center": {"type": "boolean"},
@@ -1555,10 +1563,10 @@ UI_DEFS = {
                     "disabled": {"type": "boolean"},
                     "on_pressed": {"$ref": "#/$defs/ui_actions"},
                     "bind": {"description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, "
-                                            "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1) on a texture_rect; number, picture, frame, rows "
-                                            "on a sprite_number; color on a color_rect; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
+                                            "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1), angle (of one with a turn) on a texture_rect; tiles on a tile_map (which tile stands in each cell, the screen's to say); number, picture, frame, rows "
+                                            "on a sprite_number; color on a color_rect, left and right (its sides' colours) on one with a shade; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
                              "type": "object",
-                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "fade", "number", "color", "text", "brightness", "lit"]},
+                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "fade", "angle", "tiles", "number", "color", "left", "right", "text", "brightness", "lit"]},
                              "additionalProperties": {"type": "string", "minLength": 1}},
                     "repeat": {"description": "Built max times, the i-th step times i from the first, its values under <over>.<i>.; as many shown as the value over says "
                                               "(Builder::Repeat).",

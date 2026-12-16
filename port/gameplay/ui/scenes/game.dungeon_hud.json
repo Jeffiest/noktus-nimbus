@@ -1,0 +1,71 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:dungeon_hud",
+  "root": {
+    "type": "control", "name": "dungeon_hud", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "top", "position": [0, 0],
+        "bind": { "position": "top" }, "children": [
+          { "type": "scene", "name": "hp", "scene": "game:hud_gauge", "values": "hp", "position": [48, 0] },
+          { "type": "texture_rect", "name": "heart", "picture": "retail:itempack", "region": [64, 160, 16, 16], "expand": true, "call": "plain", "position": [32, 0], "size": [16, 16],
+            "bind": { "alpha": "hp.alpha" } },
+          { "type": "scene", "name": "weapon", "scene": "game:hud_gauge", "values": "weapon", "position": [48, 17] },
+          { "type": "texture_rect", "name": "blade", "picture": "retail:itempack", "region": [64, 176, 16, 16], "expand": true, "call": "plain", "position": [32, 16], "size": [16, 16],
+            "bind": { "alpha": "weapon.alpha" } },
+          { "type": "control", "name": "water", "position": [32, 34],
+            "bind": { "alpha": "thirst" }, "children": [
+              { "type": "texture_rect", "name": "flask", "picture": "retail:itempack", "region": [100, 132, 18, 20], "expand": true, "call": "plain", "position": [0, 0], "size": [18, 20] },
+              { "type": "texture_rect", "name": "place", "picture": "retail:itempack", "region": [100, 152, 18, 20], "expand": true, "call": "plain", "repeat": { "over": "drops", "max": 32, "step": [18, 0] }, "position": [18, 0], "size": [18, 20] },
+              { "type": "texture_rect", "name": "part", "picture": "retail:itempack", "region": [100, 172, 24, 20], "expand": true, "call": "plain", "position": [18, 0], "size": [18, 20],
+                "bind": { "visible": "has_part", "position": "part" } }
+            ] },
+          { "type": "texture_rect", "name": "drop", "picture": "retail:itempack", "region": [0, 72, 16, 20], "expand": true, "call": "plain", "modulate": [255, 255, 255, 159.375], "frame_step": [16, 0], "repeat": { "over": "held", "max": 32, "step": [18, 0] }, "position": [51, 34], "size": [16, 20],
+            "bind": { "frame": "gone" } },
+          { "type": "control", "name": "item", "repeat": { "over": "items", "max": 3, "step": [40, 0] }, "position": [294, 2], "children": [
+              { "type": "texture_rect", "name": "back", "picture": "retail:itempack", "region": [36, 92, 36, 36], "expand": true, "call": "plain", "position": [0, 0], "size": [36, 36],
+                "bind": { "alpha": "glow" } },
+              { "type": "texture_rect", "name": "icon", "picture": "retail:itempack", "region": [32, 0, 31, 31], "expand": true, "call": "plain", "frame_step": [32, 0], "position": [2, 2], "size": [31, 31],
+                "bind": { "visible": "has_item", "frame": "slot" } },
+              { "type": "texture_rect", "name": "tens", "picture": "retail:stayframe", "region": [0, 212, 12, 12], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [9, 21], "size": [12, 12],
+                "bind": { "visible": "has_tens", "frame": "tens" } },
+              { "type": "texture_rect", "name": "ones", "picture": "retail:stayframe", "region": [0, 212, 12, 12], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [21, 21], "size": [12, 12],
+                "bind": { "visible": "has_count", "frame": "ones" } }
+            ] },
+          { "type": "texture_rect", "name": "keys", "picture": "retail:itempack", "region": [154, 1, 102, 41], "expand": true, "call": "plain", "position": [508, 0], "size": [102, 41] },
+          { "type": "texture_rect", "name": "other_side", "picture": "retail:itempack", "region": [218, 43, 38, 41], "expand": true, "call": "plain", "position": [572, 0], "size": [38, 41],
+            "bind": { "visible": "is_other_side" } },
+          { "type": "texture_rect", "name": "crystal", "picture": "retail:itempack", "region": [0, 160, 32, 32], "expand": true, "call": "plain", "position": [510, 5], "size": [32, 32],
+            "bind": { "visible": "has_crystal" } },
+          { "type": "texture_rect", "name": "map", "picture": "retail:itempack", "region": [32, 160, 32, 32], "expand": true, "call": "plain", "position": [542, 5], "size": [32, 32],
+            "bind": { "visible": "has_map" } },
+          { "type": "texture_rect", "name": "last_floor", "picture": "retail:stayframe", "region": [120, 158, 38, 18], "expand": true, "call": "plain", "position": [572, 18], "size": [38, 17],
+            "bind": { "visible": "is_last_floor" } },
+          { "type": "control", "name": "floor", "position": [572, 18],
+            "bind": { "visible": "has_floor" }, "children": [
+              { "type": "texture_rect", "name": "tens", "picture": "retail:stayframe", "region": [0, 158, 12, 18], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [5, 0], "size": [14, 17],
+                "bind": { "visible": "has_floor_tens", "frame": "floor_tens" } },
+              { "type": "control", "name": "ones", "position": [12, 0],
+                "bind": { "position": "floor_ones_place" }, "children": [
+                  { "type": "texture_rect", "name": "digit", "picture": "retail:stayframe", "region": [0, 158, 12, 18], "expand": true, "call": "plain", "frame_step": [12, 0], "position": [0, 0], "size": [14, 17],
+                    "bind": { "frame": "floor_ones" } }
+                ] }
+            ] },
+          { "type": "control", "name": "chosen", "position": [252, 0],
+            "bind": { "position": "chosen" }, "children": [
+              { "type": "texture_rect", "name": "top_left", "picture": "retail:stayframe", "region": [74, 72, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16] },
+              { "type": "texture_rect", "name": "top_right", "picture": "retail:stayframe", "region": [90, 72, 16, 16], "expand": true, "call": "plain", "position": [23, 0], "size": [16, 16] },
+              { "type": "texture_rect", "name": "bottom_left", "picture": "retail:stayframe", "region": [74, 88, 16, 16], "expand": true, "call": "plain", "position": [0, 22], "size": [16, 16] },
+              { "type": "texture_rect", "name": "bottom_right", "picture": "retail:stayframe", "region": [90, 88, 16, 16], "expand": true, "call": "plain", "position": [23, 22], "size": [16, 16] }
+            ] }
+        ] },
+      { "type": "control", "name": "armed", "position": [24, 420],
+        "bind": { "alpha": "armed" }, "children": [
+          { "type": "texture_rect", "name": "plate", "picture": "retail:itempack", "region": [120, 55, 42, 29], "expand": true, "call": "plain", "position": [0, 8], "size": [42, 29] },
+          { "type": "texture_rect", "name": "caption", "picture": "retail:itempack", "region": [162, 55, 43, 16], "expand": true, "call": "plain", "position": [45, 4], "size": [43, 16] },
+          { "type": "texture_rect", "name": "icon", "picture": "retail:itempack", "region": [0, 0, 32, 32], "expand": true, "call": "plain", "position": [5, 0], "size": [32, 32],
+            "bind": { "region": "armed_cell" } }
+        ] }
+    ]
+  }
+}

@@ -6,6 +6,10 @@
 
 #include "mathutil.hpp"
 
+namespace dc::ui::node {
+class ScreenValues;
+}
+
 namespace dc::game {
 
 /**
@@ -196,6 +200,12 @@ void DebugInfomationInit();
  * Moves through the debug overlay's pages with the pad.
  */
 int DebugInfomationIF();
+
+/**
+ * The values of the card naming the dungeon and floor just entered (game:floor_card), of the dungeon's own picture, its number about the middle its
+ * language's has; and whether it says the floor's other side, or else that it's limited.
+ */
+void SetFloorCard(ui::node::ScreenValues &values, const CTexture *texture, int dungeon, int floor, bool other_side, bool limited, int alpha);
 
 /**
  * Draws the caption naming the dungeon and floor the party has just entered.

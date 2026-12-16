@@ -677,7 +677,7 @@ once as it's read, so one that can't be is reported in the mod report then, nami
 }
 ```
 
-- **Controls:** `control`, `panel`, `color_rect`, `label`, `texture_rect`, `nine_patch`, `button`, `plate_button`,
+- **Controls:** `control`, `panel`, `color_rect`, `label`, `texture_rect`, `tile_map`, `nine_patch`, `button`, `plate_button`,
   `progress_bar`, `item_list`, the containers `vbox`, `hbox`, `margin`, `center`, `panel_container`, `grid`,
   `scroll`, and retail's `stone_banner`, `caption_title`, `divider` and `menu_hand`. Each has a `name` (for a path to it), a place
   (`preset` with a `size` and an `offset`, or `position` and `size`, or `anchors` and `offsets`; `min_size`,
@@ -819,6 +819,17 @@ The event item board (fishing's bait, the rods, an event's items) is a scene (`g
 items in them, cut to the board's window, and its frame, wider and taller in the languages with longer words. An event says
 where the board stands; the cursor, the mouse's slots and the words go by its places on it.
 
+The dungeon's HUD is a scene (`game:dungeon_hud`), which slides in from above: HP's gauge and the weapon's (`game:hud_gauge`:
+a frame as long as there is of it, what's left in the colour that calls for, the experience under a weapon's, and their
+numbers, `game:hud_number`), thirst, the active items, the floor and what's found on it, and the weapon at the bottom left; with an
+ailment's name under it (`game:hud_ailments`). The weapon's gauge of how charged it is stands beside that (`game:weapon_gauge`).
+
+The minimap is one scene (`game:minimap`) the floor, the monsters and the items each give their values of: its cells, a `tile_map`
+of the parts found (and, with a map, of those that aren't, darker), the player's arrow, and the traps, boxes, Atla, monsters
+and items that show. What stands where something in the world projects to is placed there by the code: the lock-on's four corners
+(`game:lock_on`), the target's life (`game:enemy_gauge`) and each hit's number as it hops (`game:hit_value`, its digits in the colour
+of what was hit). The card that names a floor as it begins (`game:floor_card`) and PAUSE (`game:pause`) are scenes too.
+
 The item menu is one scene of all of these (`game:item_menu`): the menu's document places each part, in the order they're
 drawn, and a value shows it or not (`has_overflow`, `is_asking`, `has_cursor`). The game's code keeps the pad: what a press does and which
 item is selected. Where things are, it asks the scene (`GameScreen::PlaceOf`): what it works out from a part's place, such as
@@ -835,8 +846,9 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 
 - **`bind`** keeps a control's properties to values by name: `visible`, `position`, `rect`, `width`, `alpha` (0 to 1),
   `modulate`, `draw` (the game's own drawing at the control's place: a 3D model, a message window not yet a document);
-  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v` and `fade` (how much shows along its top edge and its bottom one, 0 to 1; not with
-  a `shade` or a `call`) on a texture_rect; `number`, `picture`, `frame` and `rows` on a sprite_number; `color` on a color_rect; `text` on a
+  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v`, `fade` (how much shows along its top edge and its bottom one, 0 to 1; not with
+  a `shade`, a `turn` or a `call`) and `angle` (of one with a `turn`) on a texture_rect; `tiles` on a tile_map; `number`, `picture`, `frame` and `rows` on a sprite_number; `color` on a color_rect, `left` and
+  `right` (its sides' colours) on one with a `shade`; `text` on a
   label without `args`, a plate_button, a stone_banner or a caption_title; `brightness` on a plate_button or a stone_banner, `lit` on a plate_button. A bound `picture` needs none in the document.
   A property with no value keeps what the document gives it. A control whose place is bound is placed by `position`, not
   by a preset or anchors; `alpha` and `modulate`, `position` and `rect`, or `width` and `rect`, aren't bound together. A
@@ -854,6 +866,13 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 - **`shade`** on a texture_rect or color_rect, `[left, right]`, `{"top": ..., "bottom": ...}` or its four corners, `[top left,
   top right, bottom left, bottom right]`: the colours it shades between. A picture's red, green and blue
   go past 255, to 510, to brighten it, as retail's do; a fill or a text under such a `modulate` stops at full.
+- **`"stretch": "tile"`** on a texture_rect: its region again and again at its own size, from the top left, the last of each row and
+  column cut at its edges (a gauge's frame, with its `width` bound); a region at least 4 texels each way, and not with `rows`, a `shade`, a `fade`, a `turn` or a `flip`.
+- **`turn`** on a texture_rect, `{"pivot": [7, 7], "angle": 0, "call": "menu"}`: turned about a point from its top left by an
+  angle in radians, through one of retail's turned sprites (the `menu`s', as painted and opaque, the `georama` editor's or an
+  `event`'s pictures'); not with a `shade` or a `call` of its own. Only retail's pictures turn.
+- **`tile_map`**: a grid of tiles out of one picture, whose `region` is the first, the rest after it in rows of `sheet_columns`,
+  drawn as big as `cell`. Which stands in each cell, and its colour, is the screen's value bound as `tiles`: with none it's empty, as a pack's is until packs' scenes get values.
 - **`thin`**, **`brightness`** and **`lit`** on a plate_button: lettered as the menus' narrow painted plates, how bright
   (1 as painted; a stone_banner's too), and lit from below; **`title_color`** and **`title_scale`** on a stone_banner.
 - A **`text`** may name a key the game has words for already, `{"key": "battlemenu.quit.yes", "text": "YES"}`, and a scene's
@@ -890,9 +909,9 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 | The dungeon's quick character change (`game:quick_change`: the ring of faces, Stand-in Powder's plate and count) and its element picker (`game:element_picker`: the port's ring of element icons); the messages stay retail's drawing, the cursor placed by the message's step where there is one | `port/src/game/menu_dungeon.cpp` (`CharaChangeDraw`, `PickerDraw`, `SetStandInPowder`) | The ring opening, settled, turned both ways, taken and left, with three members and six; the picker opened, turned and taken; two builds, pixel for pixel; Stand-in Powder's question wasn't reached (its plate is compared in a test) |
 | The weapon's status parts (the weapon menu's and the item menu's power-up question): WHp and Abs with their gauges and numbers, the At/Ed/Sp/Mp values, the status, element and monster tags with their bars, limits and the build-up's red numbers, the holes and the attachments in them | `port/src/game/battlemenu.cpp` (`SetWeaponGauges`, `SetWeaponValues`, `SetWeaponBoard`, `SetWeaponSockets`), `port/src/game/menu_misc.cpp` (`SetWeaponStars`, `SetWeaponOptions`), `port/src/battlemenu/weapon_menu.cpp` (`DrawWeaponCard`) | The weapon menu opening, a repair, the upgrade question, the build-up list, the warning, ATTRIBUTE's tags and CUSTOMIZE's holes and attachments, two builds, pixel for pixel; the build-up's gains in red and the monster tag weren't reached |
 | The town's HUD: the day banner, the clock (in the window's top right; its hand turned by the Georama editor's turned sprite) and PAUSE over its shade, through retail's plain call (`AddMenuSpritePlain`), inside the anchor and layer retail drew them in. The weapon level-up's icons draw through `AddIconParts` already; its effect is 3D | `port/src/game/editloop.cpp` (`DrawDay`, `EdDrawClock`, `DrawSysGra`) | Walking in town, paused and at nine o'clock, two builds, pixel for pixel; the day banner (a new day) wasn't reached |
-| The dungeon's HUD: HP and the weapon's gauges with their frames, fills and numbers, thirst, the active items with their counts and glow, the keys and floor, the chosen item's frame and the weapon at the bottom left, through retail's plain call with its alphas taken as an unsigned char (as retail's call took them) | `port/src/game/shot_freefuncs.cpp` (`topStatusInfo`'s tree, `AddValuePrint`, `AddStatusBarFill`) | A floor's start, the HUD fading in, settled and paused, two builds, pixel for pixel; low HP's alarm and ailments weren't reached |
-| The dungeon's other pieces: the weapon's gauge at the bottom left, PAUSE, the minimap (its cells, the player's arrow turned by the menus' turned sprite, and the traps', boxes', Atla's, items' and monsters' symbols), the enemy's life gauge and the lock-on's corners where the target projects to | `port/src/game/dun/gameloop.cpp`, `port/src/game/dungeonmap.cpp` (`DrawMiniMap`), `port/src/game/monstorunit.cpp`, `port/src/game/randomitem.cpp` | A fight on the first floor (the gauge charging and spent), two builds, pixel for pixel; the minimap, the lock-on's corners and the enemy's gauge weren't on screen in the captures |
-| The floor's title card, the damage numbers where a hit projects to, and the ailments' icons in the dungeon's HUD, each a tree drawn as its function leaves (`ScopedMenuTree`, for functions that return from the middle of their drawing) | `port/src/game/collisiondata.cpp` (`StartMessageDraw`), `port/src/game/hitvalue.cpp` (`CHitValue::Draw`), `port/src/game/shot_freefuncs.cpp` (`BtStatusErrDraw`) | A floor's start and a fight, two builds, pixel for pixel; an ailment's icon wasn't reached |
+| The dungeon's HUD (`game:dungeon_hud`): HP and the weapon's gauges with their frames, fills and numbers (`game:hud_gauge`), thirst, the active items with their counts and glow, the keys and floor, the chosen item's frame and the weapon at the bottom left, through retail's plain call with its alphas taken as an unsigned char (as retail's call took them); and the ailments' names (`game:hud_ailments`) | `port/src/game/shot_freefuncs.cpp` (`topStatusInfo`, `SetHudGauge`, `BtStatusErrDraw`) | A floor's start with the HUD sliding in, the active items turned, hurt in a fight with experience gained, and paused, two builds, pixel for pixel; low HP and WHp, blinking, active items held, the last floor and the ailments are compared in a test |
+| The dungeon's other pieces, each a scene: the weapon's gauge at the bottom left (`game:weapon_gauge`), PAUSE (`game:pause`), the minimap (`game:minimap`, its arrow turned by the menus' turned sprite), the enemy's life gauge (`game:enemy_gauge`) and the lock-on's corners (`game:lock_on`) where the target projects to | `port/src/game/dun/gameloop.cpp` (`SetWeaponGauge`, `DrawTargetLife`, `DrawtargetCursor`), `port/src/game/dungeonmap.cpp` (`SetMiniMap`), `port/src/game/monstorunit.cpp` and `port/src/game/randomitem.cpp` (`SetMapSymbols`) | A fight on the first floor: the gauge charging and spent, a monster locked on to, hit and followed as the camera turns, with its life, the map of the room found, and PAUSE, two builds, pixel for pixel; the map's other strengths, cells and symbols are compared in a test |
+| The floor's title card (`game:floor_card`) and the damage numbers where a hit projects to (`game:hit_value`) | `port/src/game/collisiondata.cpp` (`StartMessageDraw`), `port/src/game/hitvalue.cpp` (`CHitValue::Draw`) | Five dungeons' floors as they begin, and a fight, two builds, pixel for pixel; every language, longer numbers, the other side's and the limited floor's lines, and money's and a miss's numbers are compared in a test |
 | The event battles' button prompts: the bars, CAUTION, the buttons sliding in at their scale, OK/COOL and the sparks, and the result, one tree drawn as `EBDraw` leaves | `port/src/game/ebattle.cpp` (`AddButton`, `AddButtonSub`, `AddDrawOk`) | Not captured: no hook reaches an event battle; reviewed against retail's calls (the plain call at the same rectangles, alphas taken as an unsigned char) |
 | The menus' cursor: the bobbing hand (following the mouse's pointer where a screen has taken it) and the orange frame's corners, wherever retail's menus draw them (`DrawMenuObjectVibe`, `DrawObjectVibe`, `DrawMenuWaku` each draw a tree; `AddMenuObjectVibe`, `AddObjectVibe`, `AddMenuWaku` for trees of their own) | `port/src/game/memcard.cpp` | The battle menu's ring, the item menu, the weapon menu and CUSTOMIZE, the allies page, the Georama parts with an element held, the quick change and a shop, two builds, pixel for pixel |
 | The weapon menu's action plates, its prompts (YES/NO, warning) and its build-up list | `port/src/battlemenu/weapon_menu.cpp` (`PortWeaponMenuDraw`, `SetWeaponActions`, `SetWeaponPrompt`, `SetWeaponWarning`, `SetBuildUpList`) | The plates, EQUIP lit, REPAIR hovered and used, DUMP and its question, Upgrade's question, the build-up list, two builds, pixel for pixel; the centred warning and the list's scroll bar (a pack's chart with more than five targets) weren't reached |

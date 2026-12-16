@@ -854,17 +854,6 @@ namespace {
 float camera_near_dist__2 = 10.0f;
 float camera_far_dist__2 = 80.0f;
 
-/* The colours the enemy life gauge draws the life it has left with. */
-spRGBA ELife1 = {.r = 0xFF, .g = 0x00, .b = 0x00, .a = 0x80};
-spRGBA ELife2 = {.r = 0xFF, .g = 0xB4, .b = 0x00, .a = 0x80};
-
-/* The colours the enemy life gauge draws its border with. */
-spRGBA ELifeB1 = {.r = 0x80, .g = 0x9B, .b = 0xFF, .a = 0x80};
-spRGBA ELifeB2 = {.r = 0x80, .g = 0x9B, .b = 0xFF, .a = 0x80};
-
-/* The colour the enemy life gauge draws the life it has lost with. */
-spRGBA ELifeN1 = {.r = 0x00, .g = 0x00, .b = 0x20, .a = 0x80};
-
 } // namespace
 
 /* What the dungeon hands the Georama editor to follow. */
@@ -1159,7 +1148,6 @@ s32 BtEventMode;
 
 /* The texture that the floor number draws with. */
 CTexture *TEX_Floor1;
-CTexture *TEX_WepGage;
 
 namespace {
 
@@ -1797,7 +1785,6 @@ void GameInit() {
     existFlag = 0;
     tryalExit = 0;
     timeOutCount = 0;
-    TEX_WepGage = TexManager.GetTexture("wepready", -1);
     TEX_Stayframe = TexManager.GetTexture("stayframe", -1);
     TEX_Shadow = TexManager.GetTexture("shadow_buf", -1);
     std::string gate_name = std::format("gatekey0{}", selectMapNo + 1);
@@ -2618,29 +2605,9 @@ void DunMainDraw() {
 
         render::SetUiAnchor(kStatusAnchor);
 
-        int gauge_alpha = rogoY3 + 0x60;
-
-        // The weapon's gauge, its alpha taken as an unsigned char as retail's call took it.
-        DrawMenuTree([&](ui::node::Control &parent) {
-            const auto alpha = static_cast<unsigned char>(gauge_alpha);
-
-            if (static_cast<int>(BtActStatus.action_gauge) >= 100) {
-                if (BtActStatus.gauge_flash == 0) {
-                    AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0, 0x80, 0x1C), alpha);
-                } else {
-                    AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x1C, 0x80, 0x1C), alpha);
-                }
-            }
-
-            float wear = BtActStatus.action_gauge;
-
-            if (static_cast<int>(wear) < 100) {
-                int left = static_cast<int>(wear);
-
-                AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x28, SCREEN_HEIGHT - 0x34, 0x80, 0x1C), CRect_i_(0, 0x54, 0x80, 0x1C), alpha);
-                AddMenuSpritePlain(parent, TEX_WepGage, CRect_i_(0x42, SCREEN_HEIGHT - 0x34, left, 0x1C), CRect_i_(0x1A, 0x38, left, 0x1C), alpha);
-            }
-        });
+        static ui::node::GameScreen weapon_gauge("game:weapon_gauge");
+        SetWeaponGauge(weapon_gauge.Values(), BtActStatus.action_gauge, BtActStatus.gauge_flash != 0, rogoY3 + 0x60);
+        DrawGameScreen(weapon_gauge);
 
         if (infoMap != 0 && NowDngMap->map_type == 1) {
             sceVu0FVECTOR map_pos;
@@ -2651,9 +2618,12 @@ void DunMainDraw() {
             TexManager.ReloadTexture(Vif1Packet, 0x1F);
             sceVu0CopyVector(map_pos, CharaFrame->position);
             CharaFrame->GetRotation(map_rot);
-            NowDngMap->DrawMiniMap(map_pos, map_rot[1]);
-            NowMonstorUnit->DrawMapSymbol(map_pos);
-            RandomItem->MapSymbolDraw();
+
+            static ui::node::GameScreen minimap("game:minimap");
+            NowDngMap->SetMiniMap(minimap.Values(), map_pos, map_rot[1]);
+            NowMonstorUnit->SetMapSymbols(minimap.Values());
+            RandomItem->SetMapSymbols(minimap.Values());
+            DrawGameScreen(minimap);
         }
 
         topStatusInfo(rogoY3, itemNowSel, UserStatus->cur_floor);
@@ -2668,9 +2638,8 @@ void DunMainDraw() {
 
         if (exitMenuFlag != 0) {
             TexManager.ReloadTexture(Vif1Packet, 7);
-            DrawMenuTree([](ui::node::Control &parent) {
-                AddMenuSpritePlain(parent, NamedTexture("pause"), CRect_i_(0x100, 0xCC, 0x80, 0x28), CRect_i_(0, 0, 0x80, 0x28), 0x80);
-            });
+            static ui::node::GameScreen pause("game:pause");
+            DrawGameScreen(pause);
         }
 
         setbilinear(1);
@@ -5491,11 +5460,21 @@ void LockOffTargte() {
     EnemyLifeGage.on = 0;
 }
 
-void DrawTargetLife() {
-    CRect_i_ border;
-    CRect_i_ ground;
-    CRect_i_ life;
+void SetWeaponGauge(ui::node::ScreenValues &values, float charge, bool flash, int alpha) {
+    // A charged attack begun with too little leaves it below nothing, which shows as a sliver left of where it starts.
+    const int charged = static_cast<int>(charge);
+    const int start = 26 + std::min(charged, 0);
 
+    values.Set("alpha", static_cast<double>(MenuAlpha(static_cast<unsigned char>(alpha))));
+    values.Set("is_full", charged >= 100 && !flash);
+    values.Set("is_lit", charged >= 100 && flash);
+    values.Set("is_charging", charged < 100);
+    values.Set("has_charge", charged != 0 && charged < 100);
+    values.Set("charge", ui::node::Rect2{static_cast<float>(start), 0.0f, static_cast<float>(std::abs(charged)), 28.0f});
+    values.Set("charge_region", ui::node::Rect2{static_cast<float>(start), 56.0f, static_cast<float>(std::abs(charged)), 28.0f});
+}
+
+void DrawTargetLife() {
     if (EnemyLifeGage.on == 0) {
         return;
     }
@@ -5513,8 +5492,6 @@ void DrawTargetLife() {
 
     EnemyLifeGage.y = (EnemyLifeGage.y >> 1) << 1;
 
-    auto width = static_cast<s32>(64.0f / EnemyLifeGage.life_max * EnemyLifeGage.life);
-
     if (x >= 577 || x < 0) {
         return;
     }
@@ -5523,24 +5500,10 @@ void DrawTargetLife() {
         return;
     }
 
-    border.x = x - 1;
-    border.y = EnemyLifeGage.y - 1;
-    border.width = 66;
-    border.height = 6;
-    ground.x = x;
-    ground.y = EnemyLifeGage.y;
-    ground.width = 64;
-    ground.height = 4;
-    life.x = x;
-    life.y = EnemyLifeGage.y;
-    life.width = width;
-    life.height = 4;
-
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuGradation(parent, border, ELifeB1, ELifeB2, ELifeB1, ELifeB2);
-        AddMenuGradation(parent, ground, ELifeN1, ELifeN1, ELifeN1, ELifeN1);
-        AddMenuGradation(parent, life, ELife1, ELife2, ELife1, ELife2);
-    });
+    static ui::node::GameScreen screen("game:enemy_gauge");
+    screen.Values().Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(EnemyLifeGage.y)});
+    screen.Values().Set("life", static_cast<double>(static_cast<s32>(64.0f / EnemyLifeGage.life_max * EnemyLifeGage.life)));
+    DrawGameScreen(screen);
 }
 
 namespace {
@@ -5553,7 +5516,6 @@ float targetCursorCnt;
 void DrawtargetCursor(float *world, float width, float height, float alpha) {
     int       top_left[4];
     int       bottom_right[4];
-    CTexture *texture = TexManager.GetTexture("d01e04", -1);
 
     setbilinear(0);
     world[3] = 1.0f;
@@ -5573,13 +5535,15 @@ void DrawtargetCursor(float *world, float width, float height, float alpha) {
         static int rate = static_cast<int>(16.0f * alpha);
 
         // The lock-on's corners, where the target projects to; the alpha taken as an unsigned char as retail's call took it.
-        DrawMenuTree([&](ui::node::Control &parent) {
-            const auto alpha = static_cast<unsigned char>(rate);
-            AddMenuSpritePlain(parent, texture, CRect_i_(top_left[0], top_left[1], 0x10, 0x10), CRect_i_(0, 0x20, 0x10, 0x10), alpha);
-            AddMenuSpritePlain(parent, texture, CRect_i_(bottom_right[0], top_left[1], 0x10, 0x10), CRect_i_(0, 0, 0x10, 0x10), alpha);
-            AddMenuSpritePlain(parent, texture, CRect_i_(top_left[0], bottom_right[1], 0x10, 0x10), CRect_i_(0, 0x30, 0x10, 0x10), alpha);
-            AddMenuSpritePlain(parent, texture, CRect_i_(bottom_right[0], bottom_right[1], 0x10, 0x10), CRect_i_(0, 0x10, 0x10, 0x10), alpha);
-        });
+        static ui::node::GameScreen screen("game:lock_on");
+        const auto                  corner = [](int x, int y) { return ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)}; };
+        ui::node::ScreenValues     &values = screen.Values();
+        values.Set("alpha", static_cast<double>(MenuAlpha(static_cast<unsigned char>(rate))));
+        values.Set("top_left", corner(top_left[0], top_left[1]));
+        values.Set("top_right", corner(bottom_right[0], top_left[1]));
+        values.Set("bottom_left", corner(top_left[0], bottom_right[1]));
+        values.Set("bottom_right", corner(bottom_right[0], bottom_right[1]));
+        DrawGameScreen(screen);
     }
 
     setbilinear(1);

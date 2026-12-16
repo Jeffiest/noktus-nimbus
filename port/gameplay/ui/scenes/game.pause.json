@@ -1,0 +1,11 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:pause",
+  "root": {
+    "type": "control", "name": "pause", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "caption", "picture": "retail:pause", "region": [0, 0, 128, 40], "expand": true, "call": "plain", "position": [256, 204], "size": [128, 40] }
+    ]
+  }
+}

@@ -4,6 +4,8 @@
 
 #include <array>
 #include <cmath>
+#include <format>
+#include <string>
 
 #include "btitem.hpp"
 #include "dngmessageman.hpp"
@@ -256,9 +258,6 @@ void CHitValue::Draw() {
         return;
     }
 
-    ScopedMenuTree     tree;
-    CTexture          *digit_texture = TexManager.GetTexture("stayframe", -1);
-    CTexture          *mark_texture = TexManager.GetTexture("itempack", -1);
     std::array<int, 4> screen{};
     sceVu0FVECTOR      world;
 
@@ -276,19 +275,30 @@ void CHitValue::Draw() {
         return;
     }
 
-    if (digits[0] == -2) {
-        int bounce = static_cast<int>(48.0f * sinf(digit_angle[0]));
-        AddMenuSpritePlain(tree.Parent(), mark_texture, CRect_i_(screen[0], screen[1] - bounce - 48, 72, 24), CRect_i_(0, 128, 72, 24), static_cast<u8>(alpha));
-        return;
-    }
+    static ui::node::GameScreen screen_document("game:hit_value");
+    SetValues(screen_document.Values(), screen[0], screen[1]);
+    DrawGameScreen(screen_document);
+}
 
-    for (int place = 0; place < 5; place++) {
-        if (digits[place] == -1) {
-            continue;
-        }
+void CHitValue::SetValues(ui::node::ScreenValues &values, int x, int y) const {
+    // How far a place has hopped, up from where the hit landed.
+    const auto hop = [this](int place) { return ui::node::Vec2{0.0f, -static_cast<float>(static_cast<int>(48.0f * sinf(digit_angle[place])))}; };
+    const bool miss = digits[0] == -2;
 
-        int bounce = static_cast<int>(48.0f * sinf(digit_angle[place]));
-        AddMenuSpritePlain(tree.Parent(), digit_texture, CRect_i_(screen[0] - place * texel.width, screen[1] - bounce - 48, texel.width, texel.height), CRect_i_(texel.x + digits[place] * texel.width, texel.y, texel.width, texel.height), static_cast<u8>(alpha));
+    values.Set("position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y - 48)});
+    values.Set("alpha", static_cast<double>(MenuAlpha(static_cast<u8>(alpha))));
+    values.Set("is_miss", miss);
+    values.Set("hop", hop(0));
+    values.Set("digits", miss ? 0.0 : 5.0);
+    for (int place = 0; !miss && place < 5; place++) {
+        const std::string under = std::format("digits.{}.", place);
+
+        values.Set(under + "is_shown", digits[place] != -1);
+        values.Set(under + "hop", hop(place));
+        values.Set(under + "digit", static_cast<double>(digits[place]));
+        values.Set(under + "monster", kind == HIT_VALUE_MONSTER);
+        values.Set(under + "gold", kind == HIT_VALUE_GOLD);
+        values.Set(under + "player", kind == HIT_VALUE_PLAYER);
     }
 }
 

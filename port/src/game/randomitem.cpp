@@ -3,6 +3,7 @@
 #include <libvu0.h>
 
 #include <cmath>
+#include <format>
 #include <numbers>
 
 #include "character.hpp"
@@ -80,18 +81,18 @@ void CRandomItem::Draw() {
     }
 }
 
-void CRandomItem::MapSymbolDraw() {
-    CTexture *texture = TexManager.GetTexture("itempack", -1);
+void CRandomItem::SetMapSymbols(ui::node::ScreenValues &values) const {
+    int shown = 0;
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int i = 0; i < 32; i++) {
-            if (id[i] != -1 && amount[i] == -1) {
-                int x = static_cast<int>(0.1f * (position[i][0] - 80.0f));
-                int y = static_cast<int>(0.1f * (position[i][2] - 80.0f));
-                AddMenuSpritePlain(parent, texture, CRect_i_(x + 0x184, y + 0x48, 8, 8), CRect_i_(0x50, 0x68, 8, 8), 0x80);
-            }
+    for (int i = 0; i < 32; i++) {
+        if (id[i] != -1 && amount[i] == -1) {
+            const int x = static_cast<int>(0.1f * (position[i][0] - 80.0f));
+            const int y = static_cast<int>(0.1f * (position[i][2] - 80.0f));
+            values.Set(std::format("items.{}.at", shown++), ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
         }
-    });
+    }
+
+    values.Set("items", static_cast<double>(shown));
 }
 
 int CRandomItem::checkEvent() {

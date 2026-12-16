@@ -46,6 +46,7 @@ enum class StretchMode : std::uint8_t {
     Keep,               /**< At its own size, at the top left. */
     KeepCentered,       /**< At its own size, in the middle. */
     KeepAspectCentered, /**< As large as fits without changing its shape, in the middle. */
+    Tile,               /**< At its own size, again and again from the top left, the last of each row and column cut at its edges. */
 };
 
 /** A picture, or a region of one. */
@@ -59,6 +60,7 @@ public:
     TextureRef  texture{};
     Rect2       region{}; /**< The region drawn, in texels; empty: the whole picture. */
     StretchMode stretch_mode = StretchMode::Scale;
+    static constexpr float kSmallestTile = 4.0f; /**< The least, in texels, a region may be across or down to tile. */
     bool        expand = false; /**< Whether it may be smaller than the region (else that's its minimum size). */
 
     /** A colour at each corner, times the modulate, shading between them (Canvas::DrawTextureShaded); none: flat. */
@@ -84,6 +86,27 @@ protected:
 
 private:
     Rect2 Source() const;
+};
+
+/**
+ * A grid of tiles out of one picture (a map's cells): which stands in each cell, and its colour, is its screen's to say. The picture's tiles
+ * stand beside each other in rows of `sheet_columns`, from `region`, the first.
+ */
+class TileMap : public Control {
+public:
+    TileMap() { mouse_filter = MouseFilter::Ignore; }
+
+    std::string_view ThemeType() const override { return "TileMap"; }
+
+    TextureRef           texture{};
+    Rect2                region{};
+    int                  sheet_columns = 1;
+    Vec2                 cell{}; /**< How big each cell is drawn. */
+    SpriteCall           sprite_call = SpriteCall::Menu;
+    std::vector<MapTile> tiles; /**< Drawn in order. */
+
+protected:
+    void Draw(Canvas &canvas, const Color &modulate) const override;
 };
 
 /**

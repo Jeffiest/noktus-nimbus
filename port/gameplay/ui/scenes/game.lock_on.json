@@ -1,0 +1,19 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:lock_on",
+  "root": {
+    "type": "control", "name": "lock_on", "position": [0, 0],
+    "bind": { "alpha": "alpha" },
+    "children": [
+      { "type": "texture_rect", "name": "top_left", "picture": "retail:d01e04", "region": [0, 32, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "position": "top_left" } },
+      { "type": "texture_rect", "name": "top_right", "picture": "retail:d01e04", "region": [0, 0, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "position": "top_right" } },
+      { "type": "texture_rect", "name": "bottom_left", "picture": "retail:d01e04", "region": [0, 48, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "position": "bottom_left" } },
+      { "type": "texture_rect", "name": "bottom_right", "picture": "retail:d01e04", "region": [0, 16, 16, 16], "expand": true, "call": "plain", "position": [0, 0], "size": [16, 16],
+        "bind": { "position": "bottom_right" } }
+    ]
+  }
+}

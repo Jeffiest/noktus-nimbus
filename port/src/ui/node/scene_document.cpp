@@ -483,6 +483,7 @@ struct Builder {
             {"color_rect", [] { return std::make_unique<ColorRect>(); }},
             {"label", [] { return std::make_unique<Label>(); }},
             {"texture_rect", [] { return std::make_unique<TextureRect>(); }},
+            {"tile_map", [] { return std::make_unique<TileMap>(); }},
             {"nine_patch", [] { return std::make_unique<NinePatchRect>(); }},
             {"button", [] { return std::make_unique<Button>(); }},
             {"plate_button", [] { return std::make_unique<PlateButton>(); }},
@@ -627,6 +628,22 @@ struct Builder {
         return Named<SpriteCall>(value, where, {{"menu", SpriteCall::Menu}, {"menu_coloured", SpriteCall::MenuColoured}, {"plain", SpriteCall::Plain}});
     }
 
+    // How a picture is turned: about a point from its top left, by an angle in radians, through one of retail's turned sprites.
+    static Turn TurnAt(const Json &value, const std::string &where) {
+        if (!value.is_object()) {
+            Fail(where, "is not an object (pivot, angle, call)");
+        }
+        native_config::NoteUnknown(value, {"pivot", "angle", "call"}, where + ".");
+        Turn turn{.pivot = VecAt(Member(value, "pivot", where), where + ".pivot")};
+        if (const Json *angle = Optional(value, "angle")) {
+            turn.angle = Number(*angle, where + ".angle");
+        }
+        if (const Json *call = Optional(value, "call")) {
+            turn.call = Named<TurnCall>(*call, where + ".call", {{"menu", TurnCall::Sprite}, {"georama", TurnCall::Editor}, {"event", TurnCall::Event}});
+        }
+        return turn;
+    }
+
     HAlign AlignAt(const Json &value, const std::string &where) const {
         return Named<HAlign>(value, where, {{"left", HAlign::Left}, {"center", HAlign::Center}, {"right", HAlign::Right}});
     }
@@ -668,7 +685,19 @@ struct Builder {
                                                            {{"scale", StretchMode::Scale},
                                                             {"keep", StretchMode::Keep},
                                                             {"keep_centered", StretchMode::KeepCentered},
-                                                            {"keep_aspect_centered", StretchMode::KeepAspectCentered}});
+                                                            {"keep_aspect_centered", StretchMode::KeepAspectCentered},
+                                                            {"tile", StretchMode::Tile}});
+                if (picture->stretch_mode == StretchMode::Tile) {
+                    const Rect2 &tile = picture->region;
+                    if (Optional(node, "region") != nullptr && (tile.w < TextureRect::kSmallestTile || tile.h < TextureRect::kSmallestTile)) {
+                        Fail(where + ".stretch", "tiles a region less than 4 texels across or down");
+                    }
+                    for (const char *other : {"rows", "shade", "turn", "flip"}) {
+                        if (Optional(node, other) != nullptr) {
+                            Fail(where + ".stretch", std::format("tiles the picture, which {} isn't for", other));
+                        }
+                    }
+                }
             }
             if (const Json *expand = Optional(node, "expand")) {
                 picture->expand = Bool(*expand, where + ".expand");
@@ -690,6 +719,27 @@ struct Builder {
                     const bool h = Named<bool>((*flip)[i], std::format("{}.flip[{}]", where, i), {{"h", true}, {"v", false}});
                     (h ? picture->flip_h : picture->flip_v) = true;
                 }
+            }
+            if (const Json *turn = Optional(node, "turn")) {
+                for (const char *other : {"shade", "call"}) {
+                    if (Optional(node, other) != nullptr) {
+                        Fail(where + ".turn", std::format("is drawn in place of the {} given too", other));
+                    }
+                }
+                picture->turn = TurnAt(*turn, where + ".turn");
+            }
+        } else if (auto *map = dynamic_cast<TileMap *>(&control)) {
+            map->texture = PictureAt(Member(node, "picture", where), where + ".picture");
+            map->region = RectAt(Member(node, "region", where), where + ".region");
+            map->cell = Optional(node, "cell") != nullptr ? VecAt(node["cell"], where + ".cell") : Vec2{map->region.w, map->region.h};
+            if (const Json *across = Optional(node, "sheet_columns")) {
+                map->sheet_columns = Whole(*across, where + ".sheet_columns");
+                if (map->sheet_columns < 1) {
+                    Fail(where + ".sheet_columns", "is not a whole number from 1");
+                }
+            }
+            if (const Json *call = Optional(node, "call")) {
+                map->sprite_call = CallAt(*call, where + ".call");
             }
         } else if (auto *digits = dynamic_cast<SpriteNumber *>(&control)) {
             if (!Bound(node, "picture")) {
@@ -1009,6 +1059,8 @@ struct Builder {
             Keep<TextureRef>(name, picture->texture, [picture](const TextureRef &texture) { picture->texture = texture; });
         } else if (picture != nullptr && property == "frame") {
             Keep<double>(name, static_cast<double>(picture->frame), [picture](double frame) { picture->frame = static_cast<int>(frame); });
+        } else if (picture != nullptr && picture->stretch_mode == StretchMode::Tile && (property == "rows" || property == "fade" || property == "flip_h" || property == "flip_v")) {
+            Fail(where, "isn't for a picture that tiles");
         } else if (picture != nullptr && property == "rows") {
             if (binds != nullptr) {
                 binds->Add([name, given = picture->rows, picture](const ScreenValues &values) {
@@ -1019,7 +1071,7 @@ struct Builder {
             }
         } else if (picture != nullptr && property == "fade") {
             // How much shows along its top edge and along its bottom one, shading between them in place of a shade of the document's.
-            if (picture->shade || picture->sprite_call != SpriteCall::Menu) {
+            if (picture->shade || picture->turn || picture->sprite_call != SpriteCall::Menu) {
                 Fail(where, "is drawn in place of the shade or through a call of its own, not the one named");
             }
             if (binds != nullptr) {
@@ -1027,6 +1079,23 @@ struct Builder {
                     const ScreenValue *value = values.Get(name);
                     const Vec2        *edges = value != nullptr ? std::get_if<Vec2>(value) : nullptr;
                     picture->shade = edges != nullptr ? std::optional(Corners::Vertical({1.0f, 1.0f, 1.0f, edges->x}, {1.0f, 1.0f, 1.0f, edges->y})) : std::nullopt;
+                });
+            }
+        } else if (picture != nullptr && property == "angle") {
+            if (!picture->turn) {
+                Fail(where, "is a turned picture's angle, and the document gives no turn");
+            }
+            Keep<double>(name, static_cast<double>(picture->turn->angle), [picture](double angle) { picture->turn->angle = static_cast<float>(angle); });
+        } else if (auto *map = dynamic_cast<TileMap *>(c); map != nullptr && property == "tiles") {
+            if (binds != nullptr) {
+                binds->Add([name, map](const ScreenValues &values) {
+                    const ScreenValue *value = values.Get(name);
+                    const auto        *tiles = value != nullptr ? std::get_if<std::vector<MapTile>>(value) : nullptr;
+                    if (tiles != nullptr) {
+                        map->tiles = *tiles;
+                    } else {
+                        map->tiles.clear();
+                    }
                 });
             }
         } else if (picture != nullptr && property == "flip_h") {
@@ -1061,6 +1130,18 @@ struct Builder {
                 Fail(where, "is a colour the shade is drawn in place of");
             }
             Keep<Color>(name, fill->color, [fill](const Color &colour) { fill->color = colour; });
+        } else if (fill != nullptr && (property == "left" || property == "right")) {
+            if (!fill->shade) {
+                Fail(where, "is a side of a shade, and the document gives none");
+            }
+            if (binds != nullptr) {
+                binds->Add([name, fill, given = *fill->shade, left = property == "left"](const ScreenValues &values) {
+                    const ScreenValue *value = values.Get(name);
+                    const Color       *colour = value != nullptr ? std::get_if<Color>(value) : nullptr;
+                    (left ? fill->shade->top_left : fill->shade->top_right) = colour != nullptr ? *colour : (left ? given.top_left : given.top_right);
+                    (left ? fill->shade->bottom_left : fill->shade->bottom_right) = colour != nullptr ? *colour : (left ? given.bottom_left : given.bottom_right);
+                });
+            }
         } else if (auto *label = dynamic_cast<Label *>(c); label != nullptr && property == "text") {
             Keep<std::string>(name, label->Text(), [label](const std::string &text) {
                 if (label->Text() != text) {
@@ -1091,7 +1172,7 @@ struct Builder {
              "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
              "overlap",       "rows",        "call",      "flip",         "number",   "frame",
              "frame_step",    "shade",       "box",      "thin",     "brightness",   "lit",      "title_color", "title_scale",
-             "letters",       "space"},
+             "letters",       "space",       "turn",     "sheet_columns", "cell"},
             where + ".");
         std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {

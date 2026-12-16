@@ -249,6 +249,26 @@ void SetStandInPowder(ui::node::ScreenValues &values, const std::string &under, 
 void SetEscapePowder(ui::node::ScreenValues &values, int money, int count, int alpha);
 void SetWeaponAbilities(ui::node::ScreenValues &values, const std::string &under, int flags, int count, int x, int y, int alpha);
 
+/**
+ * The values of a gauge of the dungeon's HUD (game:hud_gauge) at `under` in a screen's: a frame of `columns` four pixels wide, what's `now` of `most` in
+ * its trough in the colour that calls for, and the two numbers after it, at an alpha (past 0x80 as it blinks) and `blink` the left end's of a critical
+ * one's; and, where it's a weapon's, `track` pixels of experience and `gained` of them, at a row from the gauge's top.
+ */
+struct HudGauge {
+    bool  life = false;
+    float now = 0.0f;
+    float most = 0.0f;
+    int   shown = 0; /**< The number for now. */
+    int   columns = 2;
+    int   alpha = 0x80;
+    int   blink = 0x80;
+    int   track = 0;
+    int   gained = 0;
+    int   experience_y = 0;
+    bool  has_gained = false;
+};
+void SetHudGauge(ui::node::ScreenValues &values, const std::string &under, const HudGauge &gauge);
+
 /** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
 

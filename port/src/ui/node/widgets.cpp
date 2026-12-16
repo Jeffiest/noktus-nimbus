@@ -160,6 +160,39 @@ Vec2 TextureRect::MinimumSize() const {
     return {source.w, source.h};
 }
 
+namespace {
+
+// A region of a picture again and again over a rectangle, from its top left: those near enough the screen to be seen on any window. A region smaller than
+// the smallest tile (a pack's mistake: there's no end of them in a screen) isn't tiled but stretched over all of it.
+std::vector<Canvas::Tile> Tiled(const Rect2 &rect, const Rect2 &source, const Color &color) {
+    if (source.w < TextureRect::kSmallestTile || source.h < TextureRect::kSmallestTile) {
+        return {{rect, source, color}};
+    }
+    // Along one side: the first tile that reaches the screen's near edge and how many there are to its far one, a screen's width of room either side.
+    struct Run {
+        int first;
+        int end;
+    };
+    constexpr float kRoom = 640.0f;
+    const auto      run = [](float start, float length, float tile) {
+        const auto count = [tile](float span) { return static_cast<int>(std::ceil(std::clamp(span, 0.0f, 1.0e7f) / tile)); };
+        return Run{.first = std::max(count(-kRoom - start) - 1, 0), .end = count(std::min(length, 2.0f * kRoom - start))};
+    };
+    const Run                 across = run(rect.x, rect.w, source.w);
+    const Run                 down = run(rect.y, rect.h, source.h);
+    std::vector<Canvas::Tile> tiles;
+    for (int row = down.first; row < down.end; row++) {
+        for (int column = across.first; column < across.end; column++) {
+            const Vec2 from{static_cast<float>(column) * source.w, static_cast<float>(row) * source.h};
+            const Vec2 size{std::min(source.w, rect.w - from.x), std::min(source.h, rect.h - from.y)};
+            tiles.push_back({{rect.x + from.x, rect.y + from.y, size.x, size.y}, {source.x, source.y, size.x, size.y}, color});
+        }
+    }
+    return tiles;
+}
+
+} // namespace
+
 void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
     Rect2 source = Source();
     if (!texture || source.w <= 0.0f || source.h <= 0.0f) {
@@ -183,6 +216,9 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
             dest = {rect.x + (rect.w - w) * 0.5f, rect.y + (rect.h - h) * 0.5f, w, h};
             break;
         }
+        case StretchMode::Tile:
+            canvas.DrawTiles(texture, Tiled(rect, source, modulate), sprite_call);
+            return;
     }
     if (rows && dest.h > 0.0f) {
         const float scale = source.h / dest.h;
@@ -216,6 +252,22 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
         return;
     }
     canvas.DrawTexture(texture, dest, source, modulate);
+}
+
+void TileMap::Draw(Canvas &canvas, const Color &modulate) const {
+    if (!texture || region.w <= 0.0f || region.h <= 0.0f) {
+        return;
+    }
+    const Rect2              &rect = GetRect();
+    const int                 across = std::max(sheet_columns, 1);
+    std::vector<Canvas::Tile> pieces;
+    pieces.reserve(tiles.size());
+    for (const MapTile &tile : tiles) {
+        const Rect2 dest{rect.x + static_cast<float>(tile.column) * cell.x, rect.y + static_cast<float>(tile.row) * cell.y, cell.x, cell.y};
+        const Rect2 source{region.x + static_cast<float>(tile.frame % across) * region.w, region.y + static_cast<float>(tile.frame / across) * region.h, region.w, region.h};
+        pieces.push_back({dest, source, tile.color * modulate});
+    }
+    canvas.DrawTiles(texture, pieces, sprite_call);
 }
 
 void QuadBatch::AddQuad(const Rect2 &dest, const Rect2 &source, const Color &color) {

@@ -73,11 +73,6 @@ void StepWaterLing();
 float SetBattleStyle(int map_no, int preserve_bgm);
 
 /**
- * Draws a two- or three-digit value out of the number sheet and returns the digits drawn.
- */
-int ValuePrint(int x, int y, int value, int palette, unsigned char alpha);
-
-/**
  * Clears the pulse that warns of low life.
  */
 void BtStatusAlarmInit();
@@ -86,16 +81,6 @@ void BtStatusAlarmInit();
  * Advances the pulse that warns of low life.
  */
 void BtStatusAlarmAnime();
-
-/**
- * Chooses the colour a status bar draws in from how full it is.
- */
-u8 *BtGetStatusPal(int bar, float max, float value);
-
-/**
- * Chooses the second colour a status bar draws in from how full it is.
- */
-u8 *BtGetStatusPal2(int bar, float max, float value);
 
 /**
  * Draws the dungeon HUD gauges, quick-use items, floor indicators and weapon icon.
