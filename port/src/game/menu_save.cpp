@@ -846,26 +846,25 @@ s32 MiniEventTextureBlock;
 namespace {
 
 // The event item board: the items an event takes, fishing's bait or the rods, in slots five to a row
-// behind a window two rows high, with the item's description below. It is retail's board, drawn with
-// the UI framework's widgets: the same pictures in the same places, the same motion and sounds.
+// behind a window two rows high, with the item's description below: a scene of the game's
+// (game:event_items), which says where the slots' window, the words and what the cursor and the bar
+// go by are on the board. Its frame's columns are set here, as wide and tall as each language needs.
 
-// Where the board's parts are from its top left corner.
-constexpr int kSlotsX = 0x1C; // the slots' window
-constexpr int kSlotsY = 0x38;
-constexpr int kSlotsWidth = 0xD2;
-constexpr int kSlotsHeight = 0x50;
-constexpr int kIconX = 0x20; // an icon in its slot
-constexpr int kIconY = 4;
-constexpr int kHandX = 6; // the hand beside its slot
-constexpr int kHandY = 0x3C;
-constexpr int kBarY = 0x3C;    // the scroll bar's top
-constexpr int kBarTravel = 68; // how far it goes
-constexpr int kTextX = 20;     // the description
-constexpr int kTextY = 146;
+constexpr int kBarTravel = 68; // how far the scroll bar goes
 
-// The slot's backing in the board's picture, and the scroll bar's.
-constexpr Rect kSlotPicture(0x116, 0, 0x28, 0x28);
-constexpr Rect kBarPicture(0, 0xE4, 8, 0xC);
+ui::node::GameScreen &EventItemScreen() {
+    static ui::node::GameScreen screen("game:event_items");
+    return screen;
+}
+
+// A place on the board, from its top left corner.
+ui::node::Rect2 BoardPlace(std::string_view path) {
+    const ui::node::Rect2 board = EventItemScreen().PlaceOf("event_items/board");
+    ui::node::Rect2       at = EventItemScreen().PlaceOf(std::format("event_items/board/{}", path));
+    at.x -= board.x;
+    at.y -= board.y;
+    return at;
+}
 
 struct ItemBoard {
     float       left = 0.0f;
@@ -899,6 +898,14 @@ int ListedSlot(int listed) {
 
 int BoardRows() {
     return std::max(g_board.pack->num / 5, 1);
+}
+
+// Where a place by the first slot is for the one the cursor's on, its row in view.
+ui::node::Vec2 BesideCursor(std::string_view path) {
+    const ui::node::Rect2 first = BoardPlace("window");
+    const ui::node::Rect2 place = BoardPlace(path);
+    const Rect            at = g_board.grid.CursorRect();
+    return {static_cast<float>(at.x) + place.x - first.x, static_cast<float>(at.y) + place.y - first.y};
 }
 
 } // namespace
@@ -972,13 +979,14 @@ void InitEventItemSelect(int block, int *usable, ITEM_PACK *pack, int x, int y, 
     LoadFileBGMenuData("eventmnu2.pak", buffer);
     ReadBG();
 
-    const int left = static_cast<int>(g_board.left);
-    const int top = static_cast<int>(g_board.top);
-    g_board.grid = SlotGrid(SlotGridLayout{.window = Rect(left + kSlotsX, top + kSlotsY, kSlotsWidth, kSlotsHeight)});
+    const ui::node::Rect2 window = BoardPlace("window");
+    g_board.grid = SlotGrid(SlotGridLayout{.window = Rect(static_cast<int>(g_board.left) + static_cast<int>(window.x),
+                                                          static_cast<int>(g_board.top) + static_cast<int>(window.y), static_cast<int>(window.w),
+                                                          static_cast<int>(window.h))});
     g_board.grid.Reset(pack->num);
-    g_board.bar_y = static_cast<float>(kBarY) + g_board.top;
-    const Rect at = g_board.grid.CursorRect();
-    g_board.hand.SnapTo(static_cast<float>(at.x - (kSlotsX - kHandX)), static_cast<float>(at.y + (kHandY - kSlotsY)));
+    g_board.bar_y = BoardPlace("bar_place").y + g_board.top;
+    const ui::node::Vec2 hand = BesideCursor("slot_hand");
+    g_board.hand.SnapTo(hand.x, hand.y);
     MiniMenu.state = MINI_MENU_FADE_IN;
     g_board.ready = false;
 }
@@ -1140,55 +1148,64 @@ int EventItemSelectKey(int *result) {
     return done;
 }
 
-// One of the board's columns: its top, its middle stretched by the language's extra height, and its
-// foot, from the picture's column at u.
-void DrawBoardColumn(CTexture *picture, int x, int y, int width, int extra_height, int u, int picture_width, int alpha) {
-    Picture::Draw(picture, Rect(x, y, width, 0x94), Rect(u, 0, picture_width, 0x94), alpha);
-    y += 0x94;
-    Picture::Draw(picture, Rect(x, y, width, extra_height + 0x32), Rect(u, 0x94, picture_width, 0x14), alpha);
-    y += extra_height + 0x32;
-    Picture::Draw(picture, Rect(x, y, width, 0x1E), Rect(u, 0xC6, picture_width, 0x1E), alpha);
+// The values of the board's frame, wider and taller in the languages with longer words, and of its scroll bar, a tick nearer its row.
+void SetEventBoardFrame(ui::node::ScreenValues &values, int lang, int top) {
+    constexpr std::array<s8, 7> kTaller = {0, 16, 16, 16, 16, 16, 16};
+    constexpr std::array<s8, 7> kWider = {0, 10, 10, 20, 10, 16, 14};
+    const float                 height = 228.0f + kTaller[static_cast<std::size_t>(lang)];
+    const float                 edge = 6.0f + kWider[static_cast<std::size_t>(lang)];
+    values.Set("middle", ui::node::Rect2{28.0f, 0.0f, 210.0f, height});
+    values.Set("left_edge", ui::node::Rect2{28.0f - edge, 0.0f, edge, height});
+    values.Set("left", ui::node::Rect2{8.0f - edge, 0.0f, 20.0f, height});
+    values.Set("right_edge", ui::node::Rect2{238.0f, 0.0f, edge, height});
+    values.Set("right", ui::node::Rect2{238.0f + edge, 0.0f, 32.0f, height});
+
+    const ui::node::Rect2 bar = BoardPlace("bar_place");
+    const int             rows = BoardRows();
+    g_board.bar_y += (static_cast<int>((top + static_cast<int>(bar.y)) + (static_cast<float>(kBarTravel) * g_board.grid.TopRow()) / rows) - g_board.bar_y) / 4.0f;
+    values.Set("bar", ui::node::Rect2{bar.x + edge, static_cast<float>(static_cast<int>(g_board.bar_y) - top), bar.w,
+                                      static_cast<float>(static_cast<int>(std::min(136.0f / rows, 68.0f)))});
 }
 
-// The board's frame over the slots, wider and taller in the languages with longer words, and its
-// scroll bar.
-void DrawBoardFrame(CTexture *picture, int x, int y, int alpha, int lang) {
-    s8  kakudai_tate_lang[7] = {0, 16, 16, 16, 16, 16, 16};
-    s8  kakudai_yoko_lang[7] = {0, 10, 10, 20, 10, 16, 14};
-    int extra_height = kakudai_tate_lang[lang];
-    int edge = kakudai_yoko_lang[lang] + 6;
-
-    DrawBoardColumn(picture, x + 0x1C, y, 0xD2, extra_height, 0x1C, 0xD2, alpha);
-    DrawBoardColumn(picture, x + 0x1C - edge, y, edge, extra_height, 0x14, 6, alpha);
-    DrawBoardColumn(picture, x + 8 - edge, y, 0x14, extra_height, 0, 0x14, alpha);
-    DrawBoardColumn(picture, x + 0xEE, y, edge, extra_height, 0xEC, 6, alpha);
-    DrawBoardColumn(picture, x + 0xEE + edge, y, 0x20, extra_height, 0xF4, 0x20, alpha);
-
-    const int   rows = BoardRows();
-    const float bar_height = std::min(136.0f / rows, 68.0f);
-    g_board.bar_y += (static_cast<int>((y + kBarY) + (static_cast<float>(kBarTravel) * g_board.grid.TopRow()) / rows) - g_board.bar_y) / 4.0f;
-    Picture::Draw(picture, Rect(x + 0xF6 + edge, static_cast<int>(g_board.bar_y), kBarPicture.w, static_cast<int>(bar_height)), kBarPicture, alpha);
-}
-
-// A row of slot backings, cut to the window: retail drew each row a pixel low, which the rows below
-// hid but which left the window's first line uncovered, a dark line of the town above the top row.
-void DrawSlotRow(CTexture *picture, int row, int alpha) {
-    const Rect window = g_board.grid.Layout().window;
-    const Rect first = g_board.grid.SlotRect(row * 5);
-    int        y = first.y;
-    int        v = kSlotPicture.y;
-    int        height = kSlotPicture.h;
-
-    if (y + height <= window.Top() || window.Bottom() <= y) {
-        return;
+// The values of the slots in the window and the items in them, from the board's top left corner; each cut to the window: retail drew each row a
+// pixel low, which the rows below hid but which left the window's first line uncovered, a dark line of the town above the top row.
+void SetEventSlots(ui::node::ScreenValues &values, const std::string &rows, const std::string &item_rows, const SlotGrid &grid, int top, std::span<const s16> items,
+                   int slot_rows, const ui::node::TextureRef &sheet, int alpha) {
+    const Rect           window = grid.Layout().window;
+    const ui::node::Vec2 cut{static_cast<float>(window.Top()), static_cast<float>(window.Bottom())};
+    int                  first = 0;
+    while (first < 20 && grid.SlotRect(first * 5).y + 40 <= window.Top()) {
+        first++;
     }
 
-    MenuTextureClip(y, v, height, window.Top(), window.Bottom());
+    int shown = 0;
+    int backs = 0;
+    for (int row = first; row < 20 && grid.SlotRect(row * 5).y < window.Bottom() && shown < 4; row++, shown++) {
+        const int         y = grid.SlotRect(row * 5).y;
+        const std::string back_row = std::format("{}.{}.slots", rows, shown);
+        const std::string item_row = std::format("{}.{}.items", item_rows, shown);
 
-    for (int column = 0; column < 5; column++) {
-        Picture::Draw(picture, Rect(first.x + column * g_board.grid.Layout().stride_x, y, kSlotPicture.w, height),
-                      Rect(kSlotPicture.x, v, kSlotPicture.w, height), alpha);
+        if (row < slot_rows) {
+            backs++;
+            values.Set(back_row, 5.0);
+        }
+        values.Set(item_row, 5.0);
+        for (int i = 0; i < 5; i++) {
+            const std::string back = std::format("{}.{}.", back_row, i);
+            const std::string item = std::format("{}.{}.", item_row, i);
+            const auto        slot = static_cast<std::size_t>(row * 5 + i);
+            values.Set(back + "sheet", sheet);
+            values.Set(back + "cut", cut);
+            values.Set(item + "has_icon",
+                       slot < items.size() && SetItemIcon(values, item + "icon.", items[slot], y + 4, window.Top(), window.Bottom(), 0x80, 0));
+            // The icon fades with the board; its shadow as the game rounds one fading by itself.
+            values.Set(item + "icon.shadow_alpha", alpha > 0 ? static_cast<double>(MenuAlpha(alpha * 0x50 >> 7) / MenuAlpha(alpha)) : 0.0);
+        }
     }
+
+    values.Set(rows, static_cast<double>(backs));
+    values.Set(item_rows, static_cast<double>(shown));
+    values.Set("slots", ui::node::Vec2{BoardPlace("window").x, static_cast<float>(grid.SlotRect(first * 5).y - top)});
 }
 
 void EventItemSelectDraw() {
@@ -1216,15 +1233,15 @@ void EventItemSelectDraw() {
             break;
     }
 
-    const int  left = static_cast<int>(g_board.left);
-    const int  top = static_cast<int>(g_board.top);
-    CTexture  *picture = (MiniMenu.fish_mode == EVENT_ITEM_MODE_BAIT) ? g_board.bait_picture : g_board.event_picture;
-    const Rect window = g_board.grid.Layout().window;
+    ui::node::ScreenValues    &values = EventItemScreen().Values();
+    const int                  left = static_cast<int>(g_board.left);
+    const int                  top = static_cast<int>(g_board.top);
+    const ui::node::TextureRef sheet = ui::node::GamePicture(MiniMenu.fish_mode == EVENT_ITEM_MODE_BAIT ? g_board.bait_picture : g_board.event_picture);
     g_board.grid.Ease();
 
-    for (int row = 0; row < g_board.pack->num / 5; row++) {
-        DrawSlotRow(picture, row, alpha);
-    }
+    values.Set("board", ui::node::Vec2{static_cast<float>(left), static_cast<float>(top)});
+    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set("sheet", sheet);
 
     // Every slot of the pack's, the listed items first: an empty one draws nothing.
     std::array<s16, 100> items{};
@@ -1236,45 +1253,42 @@ void EventItemSelectDraw() {
         }
     }
 
-    // Retail stops at the first slot after one drawn below the window.
-    for (int i = 0, y = top; i < static_cast<int>(items.size()) && y <= window.Bottom(); i++) {
-        const Rect slot = g_board.grid.SlotRect(i);
-        y = slot.y + kIconY;
-        ItemIcon::DrawInSlot(items[i], slot.x + (kIconX - kSlotsX), y, window.Top(), window.Bottom(), alpha);
-    }
+    SetEventSlots(values, "rows", "item_rows", g_board.grid, top, items, g_board.pack->num / 5, sheet, alpha);
+    SetEventBoardFrame(values, MiniMenu.lang, top);
 
-    DrawBoardFrame(picture, left, top, alpha, MiniMenu.lang);
-    const Rect at = g_board.grid.CursorRect();
-    StayFrame::Draw(Rect(at.x - 6, at.y - 5, 0x24, 0x24), alpha);
-    g_board.hand.Ease(static_cast<float>(at.x - (kSlotsX - kHandX)), static_cast<float>(at.y + (kHandY - kSlotsY)));
-    g_board.hand.Draw(0x40);
+    const ui::node::Vec2  frame = BesideCursor("slot_frame");
+    const ui::node::Rect2 around = BoardPlace("slot_frame");
+    SetCursorFrame(values, "cursor.frame.", frame.x, frame.y, static_cast<int>(around.w), static_cast<int>(around.h), 0, TexManager.GetTexture(AtoraVibeTextureName, -1),
+                   alpha);
+    const ui::node::Vec2 hand = BesideCursor("slot_hand");
+    g_board.hand.Ease(hand.x, hand.y);
+    SetCursorHand(values, "cursor.hand.", static_cast<int>(g_board.hand.X()), static_cast<int>(g_board.hand.Y()), 1, 0x40);
     CursorVibeCnt++;
 
     if (CursorVibeCnt >= 0x405F7E00) {
         CursorVibeCnt = 0;
     }
 
-    CommonMenuMes2.edge_alpha = alpha;
-    s8 message_pos[7][2] = {
-        {0,  0},
-        {-4, 0},
-        {-4, 0},
-        {-9, 0},
-        {-4, 0},
-        {-7, 0},
-        {-6, 0}
-    };
-    DrawMenuClsMes(&CommonMenuMes2, kTextX + left + message_pos[MiniMenu.lang][0], kTextY + top + message_pos[MiniMenu.lang][1]);
+    // The messages stay the game's windows until message windows are on the framework; the description further left in the languages with longer words.
+    constexpr std::array<s8, 7> kWordsLeft = {0, 4, 4, 9, 4, 7, 6};
+    const ui::node::Rect2       words = BoardPlace("words");
+    const int                   words_x = static_cast<int>(words.x) + left - kWordsLeft[static_cast<std::size_t>(MiniMenu.lang)];
+    const int                   words_y = static_cast<int>(words.y) + top;
+    values.Set("message", ui::node::ScreenStep([alpha, words_x, words_y](ui::node::Canvas &, const ui::node::Color &) {
+                   CommonMenuMes2.edge_alpha = alpha;
+                   DrawMenuClsMes(&CommonMenuMes2, words_x, words_y);
+               }));
+    values.Set("is_refused", MiniMenu.state == MINI_MENU_REFUSED);
+    values.Set("refusal", ui::node::ScreenStep([at = EventItemScreen().PlaceOf("event_items/refusal")](ui::node::Canvas &, const ui::node::Color &) {
+                   if (CommonMenuMes1.mes_made != 1) {
+                       CommonMenuMes1.MakeMesWin(1);
+                   }
 
-    if (MiniMenu.state == MINI_MENU_REFUSED) {
-        if (CommonMenuMes1.mes_made != 1) {
-            CommonMenuMes1.MakeMesWin(1);
-        }
-
-        AllFadeForMenu(0);
-        CommonMenuMes1.stay_frame = true;
-        DrawMenuClsMes(&CommonMenuMes1, 0xDC, 0xA0);
-    }
+                   AllFadeForMenu(0);
+                   CommonMenuMes1.stay_frame = true;
+                   DrawMenuClsMes(&CommonMenuMes1, static_cast<int>(at.x), static_cast<int>(at.y));
+               }));
+    DrawGameScreen(EventItemScreen());
 
     if (MiniMenu.state != MINI_MENU_CHOOSING) {
         MiniMenu.state_time++;

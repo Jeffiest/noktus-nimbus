@@ -1,0 +1,74 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:event_items",
+  "root": {
+    "type": "control", "name": "event_items", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "board", "position": [0, 0],
+        "bind": { "position": "board", "alpha": "alpha" }, "children": [
+          { "type": "control", "name": "slots", "position": [28, 56],
+            "bind": { "position": "slots" }, "children": [
+              { "type": "control", "name": "row", "repeat": { "over": "rows", "max": 4, "step": [0, 40] }, "position": [0, 0], "children": [
+                  { "type": "control", "name": "slot", "repeat": { "over": "slots", "max": 5, "step": [42, 0] }, "position": [0, 0], "children": [
+                      { "type": "texture_rect", "name": "back", "region": [278, 0, 40, 40], "expand": true, "position": [0, 0], "size": [40, 40],
+                        "bind": { "picture": "sheet", "rows": "cut" } }
+                    ] }
+                ] }
+            ] },
+          { "type": "control", "name": "items", "position": [28, 56],
+            "bind": { "position": "slots" }, "children": [
+              { "type": "control", "name": "row", "repeat": { "over": "item_rows", "max": 4, "step": [0, 40] }, "position": [0, 0], "children": [
+                  { "type": "control", "name": "slot", "repeat": { "over": "items", "max": 5, "step": [42, 0] }, "position": [0, 0], "children": [
+                      { "type": "scene", "name": "icon", "scene": "game:item_icon", "values": "icon", "position": [4, 4], "size": [32, 32],
+                        "bind": { "visible": "has_icon" } }
+                    ] }
+                ] }
+            ] },
+          { "type": "control", "name": "middle", "position": [28, 0], "size": [210, 228],
+            "bind": { "rect": "middle" }, "children": [
+              { "type": "texture_rect", "name": "top", "region": [28, 0, 210, 148], "expand": true, "anchors": [0, 0, 1, 0], "offsets": [0, 0, 0, 148], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "middle", "region": [28, 148, 210, 20], "expand": true, "anchors": [0, 0, 1, 1], "offsets": [0, 148, 0, -30], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "foot", "region": [28, 198, 210, 30], "expand": true, "anchors": [0, 1, 1, 1], "offsets": [0, -30, 0, 0], "bind": { "picture": "sheet" } }
+            ] },
+          { "type": "control", "name": "left_edge", "position": [22, 0], "size": [6, 228],
+            "bind": { "rect": "left_edge" }, "children": [
+              { "type": "texture_rect", "name": "top", "region": [20, 0, 6, 148], "expand": true, "anchors": [0, 0, 1, 0], "offsets": [0, 0, 0, 148], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "middle", "region": [20, 148, 6, 20], "expand": true, "anchors": [0, 0, 1, 1], "offsets": [0, 148, 0, -30], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "foot", "region": [20, 198, 6, 30], "expand": true, "anchors": [0, 1, 1, 1], "offsets": [0, -30, 0, 0], "bind": { "picture": "sheet" } }
+            ] },
+          { "type": "control", "name": "left", "position": [2, 0], "size": [20, 228],
+            "bind": { "rect": "left" }, "children": [
+              { "type": "texture_rect", "name": "top", "region": [0, 0, 20, 148], "expand": true, "anchors": [0, 0, 1, 0], "offsets": [0, 0, 0, 148], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "middle", "region": [0, 148, 20, 20], "expand": true, "anchors": [0, 0, 1, 1], "offsets": [0, 148, 0, -30], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "foot", "region": [0, 198, 20, 30], "expand": true, "anchors": [0, 1, 1, 1], "offsets": [0, -30, 0, 0], "bind": { "picture": "sheet" } }
+            ] },
+          { "type": "control", "name": "right_edge", "position": [238, 0], "size": [6, 228],
+            "bind": { "rect": "right_edge" }, "children": [
+              { "type": "texture_rect", "name": "top", "region": [236, 0, 6, 148], "expand": true, "anchors": [0, 0, 1, 0], "offsets": [0, 0, 0, 148], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "middle", "region": [236, 148, 6, 20], "expand": true, "anchors": [0, 0, 1, 1], "offsets": [0, 148, 0, -30], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "foot", "region": [236, 198, 6, 30], "expand": true, "anchors": [0, 1, 1, 1], "offsets": [0, -30, 0, 0], "bind": { "picture": "sheet" } }
+            ] },
+          { "type": "control", "name": "right", "position": [244, 0], "size": [32, 228],
+            "bind": { "rect": "right" }, "children": [
+              { "type": "texture_rect", "name": "top", "region": [244, 0, 32, 148], "expand": true, "anchors": [0, 0, 1, 0], "offsets": [0, 0, 0, 148], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "middle", "region": [244, 148, 32, 20], "expand": true, "anchors": [0, 0, 1, 1], "offsets": [0, 148, 0, -30], "bind": { "picture": "sheet" } },
+              { "type": "texture_rect", "name": "foot", "region": [244, 198, 32, 30], "expand": true, "anchors": [0, 1, 1, 1], "offsets": [0, -30, 0, 0], "bind": { "picture": "sheet" } }
+            ] },
+          { "type": "texture_rect", "name": "bar", "region": [0, 228, 8, 12], "expand": true, "position": [252, 60], "size": [8, 68],
+            "bind": { "picture": "sheet", "rect": "bar" } },
+          { "type": "control", "name": "window", "position": [28, 56], "size": [210, 80] },
+          { "type": "control", "name": "slot_frame", "position": [22, 51], "size": [36, 36] },
+          { "type": "control", "name": "slot_hand", "position": [6, 60], "size": [32, 32] },
+          { "type": "control", "name": "words", "position": [20, 146], "size": [0, 0] },
+          { "type": "control", "name": "bar_place", "position": [246, 60], "size": [8, 68] }
+        ] },
+      { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0] },
+      { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0] },
+      { "type": "game_draw", "name": "message", "position": [0, 0],
+        "bind": { "draw": "message" } },
+      { "type": "game_draw", "name": "refusal", "position": [220, 160],
+        "bind": { "draw": "refusal", "visible": "is_refused" } }
+    ]
+  }
+}

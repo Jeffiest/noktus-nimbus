@@ -6726,6 +6726,106 @@ TEST(MenuTree, TheShippedAbilitiesAndEscapePlateDrawWhatRetailDrew) {
     EXPECT_TRUE(faded.ops.empty());
 }
 
+// The event item board as shipped: its frame's columns and its slots against retail's calls, as narrow and as tall as it's made for each language; and
+// the places its cursor, its bar and its words go by.
+TEST(MenuTree, TheShippedEventItemBoardDrawsWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.cursor_frame.json", "game.cursor_hand.json", "game.event_items.json"}) {
+        ReadShipped(name);
+    }
+    game::CTexture sheet{};
+    GameScreen     screen("game:event_items");
+    constexpr int  x = 211;
+    constexpr int  y = 222;
+    constexpr int  alpha = 0x41;
+    ScreenValues  &values = screen.Values();
+    values.Set("board", Vec2{x, y});
+    values.Set("alpha", static_cast<double>(game::MenuAlpha(alpha)));
+    values.Set("sheet", GamePicture(&sheet));
+    for (const auto &[taller, wider] : {std::pair{0, 0}, std::pair{16, 10}, std::pair{16, 20}, std::pair{16, 14}}) {
+        for (int rows_y = 56; rows_y > 56 - 40; rows_y -= 7) {
+            SCOPED_TRACE(std::format("taller {} wider {} rows at {}", taller, wider, rows_y));
+            const float height = 228.0f + static_cast<float>(taller);
+            const float edge = 6.0f + static_cast<float>(wider);
+            values.Set("middle", Rect2{28.0f, 0.0f, 210.0f, height});
+            values.Set("left_edge", Rect2{28.0f - edge, 0.0f, edge, height});
+            values.Set("left", Rect2{8.0f - edge, 0.0f, 20.0f, height});
+            values.Set("right_edge", Rect2{238.0f, 0.0f, edge, height});
+            values.Set("right", Rect2{238.0f + edge, 0.0f, 32.0f, height});
+            values.Set("bar", Rect2{246.0f + edge, 71.0f, 8.0f, 19.0f});
+            values.Set("slots", Vec2{28.0f, static_cast<float>(rows_y)});
+            values.Set("rows", 3.0);
+            values.Set("item_rows", 0.0);
+            for (int row = 0; row < 3; row++) {
+                values.Set(std::format("rows.{}.slots", row), 5.0);
+                for (int i = 0; i < 5; i++) {
+                    values.Set(std::format("rows.{}.slots.{}.sheet", row, i), GamePicture(&sheet));
+                    values.Set(std::format("rows.{}.slots.{}.cut", row, i), Vec2{y + 56, y + 136});
+                }
+            }
+            RecordingCanvas before;
+            RecordingCanvas after;
+            {
+                const game::ScopedTreeCanvas set(before);
+                // Retail's rows of slots, cut to the window.
+                for (int row = 0; row < 3; row++) {
+                    int row_y = y + rows_y + row * 40;
+                    int v = 0;
+                    int cut = 0x28;
+                    if (row_y >= y + 136) {
+                        continue;
+                    }
+                    game::MenuTextureClip(row_y, v, cut, y + 56, y + 136);
+                    for (int column = 0; column < 5; column++) {
+                        ui::Picture::Draw(&sheet, ui::Rect(x + 28 + column * 42, row_y, 0x28, cut), ui::Rect(0x116, v, 0x28, cut), alpha);
+                    }
+                }
+                const auto column = [&](int at, int width, int u, int picture_width) {
+                    int down = y;
+                    ui::Picture::Draw(&sheet, ui::Rect(at, down, width, 0x94), ui::Rect(u, 0, picture_width, 0x94), alpha);
+                    down += 0x94;
+                    ui::Picture::Draw(&sheet, ui::Rect(at, down, width, taller + 0x32), ui::Rect(u, 0x94, picture_width, 0x14), alpha);
+                    down += taller + 0x32;
+                    ui::Picture::Draw(&sheet, ui::Rect(at, down, width, 0x1E), ui::Rect(u, 0xC6, picture_width, 0x1E), alpha);
+                };
+                const int side = wider + 6;
+                column(x + 0x1C, 0xD2, 0x1C, 0xD2);
+                column(x + 0x1C - side, side, 0x14, 6);
+                column(x + 8 - side, 0x14, 0, 0x14);
+                column(x + 0xEE, side, 0xEC, 6);
+                column(x + 0xEE + side, 0x20, 0xF4, 0x20);
+                ui::Picture::Draw(&sheet, ui::Rect(x + 0xF6 + side, y + 71, 8, 19), ui::Rect(0, 0xE4, 8, 0xC), alpha);
+            }
+            screen.Tree()->Find<Control>("event_items/frame")->modulate.a = 0.0f; // The cursor's, drawn on their own elsewhere, left out.
+            screen.Tree()->Find<Control>("event_items/hand")->modulate.a = 0.0f;
+            {
+                const game::ScopedTreeCanvas set(after);
+                game::DrawGameScreen(screen);
+            }
+            ASSERT_GE(after.ops.size(), before.ops.size());
+            std::erase_if(after.ops, [&](const RecordingCanvas::Op &op) { return op.rect.y >= static_cast<float>(y + 136) && op.source.x == 278.0f; });
+            ASSERT_EQ(after.ops.size(), before.ops.size());
+            for (std::size_t i = 0; i < before.ops.size(); i++) {
+                SCOPED_TRACE(std::format("piece {}", i));
+                EXPECT_EQ(after.ops[i].picture, before.ops[i].picture);
+                EXPECT_EQ(after.ops[i].rect, before.ops[i].rect);
+                EXPECT_EQ(after.ops[i].source, before.ops[i].source);
+                EXPECT_EQ(after.ops[i].color, before.ops[i].color);
+            }
+        }
+    }
+    const auto place = [&](const char *path) {
+        Rect2 at = screen.PlaceOf(std::format("event_items/board/{}", path));
+        at.x -= x;
+        at.y -= y;
+        return at;
+    };
+    EXPECT_EQ(place("window"), (Rect2{0x1C, 0x38, 0xD2, 0x50}));
+    EXPECT_EQ(place("slot_frame"), (Rect2{0x1C - 6, 0x38 - 5, 0x24, 0x24}));
+    EXPECT_EQ(place("slot_hand"), (Rect2{6, 0x3C, 32, 32}));
+    EXPECT_EQ(place("words"), (Rect2{20, 146, 0, 0}));
+    EXPECT_EQ(place("bar_place").y, 0x3C);
+}
+
 // A game screen keeps its texts to their values as it draws, and is made again in another language.
 TEST(MenuTree, AGameScreensTextsFollowTheirValuesAndTheLanguage) {
     ParseSceneDocument(R"({ "id": "game:test_text", "text": { "gold": "Gold: %1", "plain": "Plain" },
