@@ -207,15 +207,14 @@ void DrawMenuHelpWindow(CTexture *texture, int style, int x, int y, float width,
     DrawMenuTree([&](ui::node::Control &parent) { AddMenuHelpWindow(parent, texture, style, x, y, width, height, alpha); });
 }
 
-namespace {
-
-// The values of a help window (game:help_window) at `under` in a screen's, at x and y from its parent, its middle a size in pixels.
 void SetHelpWindowPixels(ui::node::ScreenValues &values, const std::string &under, int x, int y, int middle_width, int middle_height, int alpha) {
     values.Set(under + "rect", ui::node::Rect2{static_cast<float>(x), static_cast<float>(y), static_cast<float>(middle_width + 48),
                                                static_cast<float>(middle_height + 44)});
     // See-through at its fullest.
     values.Set(under + "alpha", static_cast<double>(MenuAlpha((alpha * 100) >> 7)));
 }
+
+namespace {
 
 void AddHelpWindow(ui::node::Control &parent, int x, int y, int middle_width, int middle_height, int alpha) {
     static ui::node::GameScreen screen("game:help_window");

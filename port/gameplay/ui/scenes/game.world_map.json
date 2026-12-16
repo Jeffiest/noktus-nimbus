@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:world_map",
+  "root": {
+    "type": "control", "name": "world_map", "position": [0, 0],
+    "children": [
+      { "type": "texture_rect", "name": "mark", "picture": "retail:menumove", "region": [0, 104, 21, 21], "expand": true, "frame_step": [20, 0], "repeat": { "over": "marks", "max": 16 }, "position": [0, 0], "size": [16, 15],
+        "bind": { "position": "place", "frame": "start" } },
+      { "type": "control", "name": "hand", "position": [0, 0],
+        "bind": { "visible": "has_hand", "position": "hand" }, "children": [
+          { "type": "texture_rect", "name": "shadow", "picture": "retail:menumove", "region": [226, 0, 30, 32], "expand": true, "call": "menu_coloured", "modulate": [19.921875, 19.921875, 19.921875, 159.375], "position": [2, 2], "size": [30, 32] },
+          { "type": "texture_rect", "name": "hand", "picture": "retail:menumove", "region": [226, 0, 30, 32], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [30, 32] }
+        ] },
+      { "type": "scene", "name": "place_window", "scene": "game:help_window", "values": "place", "position": [0, 0],
+        "bind": { "visible": "has_place" } },
+      { "type": "game_draw", "name": "place_name", "position": [0, 0],
+        "bind": { "draw": "place_name", "visible": "has_name" } },
+      { "type": "control", "name": "question", "position": [318, 352],
+        "bind": { "visible": "is_asking" }, "children": [
+          { "type": "scene", "name": "window", "scene": "game:help_window", "values": "question", "position": [0, 0] },
+          { "type": "game_draw", "name": "words", "position": [20, 12],
+            "bind": { "draw": "words" } }
+        ] },
+      { "type": "texture_rect", "name": "title", "picture": "retail:menumove", "region": [0, 0, 224, 40], "expand": true, "position": [60, 40], "size": [224, 40],
+        "bind": { "visible": "has_title", "width": "title", "region": "title_cell" } }
+    ]
+  }
+}

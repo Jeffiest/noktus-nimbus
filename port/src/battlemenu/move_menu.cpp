@@ -83,7 +83,7 @@ void PortDrawMenuMove() {
         MenuMove.mode == MENU_MOVE_INTERIOR_OUT ||
         MenuMove.mode == MENU_MOVE_DUNGEON_ESCAPE) {
         if (MenuMove.mode == MENU_MOVE_DUNGEON_ESCAPE) {
-            DrawEscapeItem(0x32, 0x160, alpha);
+            DrawEscapeItem(alpha);
         }
 
         if (last_move_state != MenuMove.state && MenuMove.state == MENU_MOVE_STATE_OPEN) {
@@ -157,39 +157,42 @@ void PortDrawMenuMove() {
     }
     CommonMenuMes3.stay_frame = false;
 
-    const auto width = static_cast<float>(CommonMenuMes3.GetMesWidth_system(CommonMenuMes3.mes_no[0]));
+    // The place the cursor's on by its name, over it.
+    static ui::node::GameScreen screen("game:world_map");
+    ui::node::ScreenValues     &values = screen.Values();
+    const auto                  width = static_cast<float>(CommonMenuMes3.GetMesWidth_system(CommonMenuMes3.mes_no[0]));
     CommonMenuMes3.text_x = static_cast<int>(static_cast<double>(x) - static_cast<double>(width) / 2.0);
     CommonMenuMes3.text_y = y - 0x22;
 
-    x = static_cast<int>(SysCur[0]);
-    y = static_cast<int>(SysCur[1]);
-
-    if (MenuMove.state == MENU_MOVE_STATE_SELECT) {
-        MenuTextureReload(MenuMove.tex_block);
-        DrawMapCheck(0x80);
-        const CRect_i_ texel(0xE2, 0, 0x1E, 0x20);
-        DrawObjectVibe(x + 2, y + 2, MenuMoveTex, texel, 0xA, 0x50);
-        DrawObjectVibe(x, y, MenuMoveTex, texel, 0x80, 0x80);
-        CommonMenuMes3.stay_frame = false;
-        MenuHelpWinDraw2(CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, 1.0f + width, 0.0f, 0x80);
-    } else if (MenuMove.state == MENU_MOVE_STATE_CONFIRM) {
-        MenuHelpWinDraw2(CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, 1.0f + width, 0.0f, 0x80);
+    const bool selecting = MenuMove.state == MENU_MOVE_STATE_SELECT;
+    const bool asking = MenuMove.state == MENU_MOVE_STATE_CONFIRM;
+    if (selecting) {
+        SetWorldMapMarks(values);
+        values.Set("hand", CursorBob(static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1])));
+    } else {
+        values.Set("marks", 0.0);
     }
+    values.Set("has_hand", selecting);
+    values.Set("has_place", selecting || asking);
+    SetHelpWindowPixels(values, "place.", CommonMenuMes3.text_x - 0x18, CommonMenuMes3.text_y - 0xE, static_cast<int>(1.0f + width), 0, 0x80);
 
-    MenuTextureReload(CommonMenuMes3.tex_block);
-    if (arrived) {
-        int mes_alpha = alpha;
-        if (MenuMove.state == MENU_MOVE_STATE_ZOOM_IN) {
-            mes_alpha = 0x80 - MenuMove.counter * 0xA;
-        } else if (MenuMove.state == MENU_MOVE_STATE_ZOOM_OUT) {
-            mes_alpha = MenuMove.counter * 6;
-        }
-        CommonMenuMes3.edge_alpha = std::clamp(mes_alpha, 0, 0x80);
-        CommonMenuMes3.Step();
-        CommonMenuMes3.DrawMesWin();
-    }
+    // The messages stay the game's windows until message windows are on the framework.
+    values.Set("has_name", arrived);
+    values.Set("place_name", ui::node::ScreenStep([alpha](ui::node::Canvas &, const ui::node::Color &) {
+                   int mes_alpha = alpha;
+                   if (MenuMove.state == MENU_MOVE_STATE_ZOOM_IN) {
+                       mes_alpha = 0x80 - MenuMove.counter * 0xA;
+                   } else if (MenuMove.state == MENU_MOVE_STATE_ZOOM_OUT) {
+                       mes_alpha = MenuMove.counter * 6;
+                   }
+                   MenuTextureReload(CommonMenuMes3.tex_block);
+                   CommonMenuMes3.edge_alpha = std::clamp(mes_alpha, 0, 0x80);
+                   CommonMenuMes3.Step();
+                   CommonMenuMes3.DrawMesWin();
+               }));
 
-    if (MenuMove.state == MENU_MOVE_STATE_CONFIRM) {
+    values.Set("is_asking", asking);
+    if (asking) {
         float win_x = 0.0f;
         float win_y = 0.0f;
         float win_w = 0.0f;
@@ -199,22 +202,29 @@ void PortDrawMenuMove() {
             win_x -= 12.0f;
             win_w += 1.2f;
         }
-        MenuHelpWinDraw(static_cast<int>(win_x), static_cast<int>(win_y), win_w, win_h, 0x80);
-
-        int text_x = 0;
-        int text_y = 0;
+        // Where the document has it, but for what the languages' windows stand from there.
+        const int off_x = static_cast<int>(win_x) - 318;
+        const int off_y = static_cast<int>(win_y) - 352;
+        int       text_x = 0;
+        int       text_y = 0;
+        SetHelpWindow(values, "question.", off_x, off_y, win_w, win_h, 0x80);
         GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
-        CommonMenuMes2.text_x = static_cast<int>(win_x + static_cast<float>(text_x));
-        CommonMenuMes2.text_y = static_cast<int>(win_y + static_cast<float>(text_y));
-        CommonMenuMes2.Step();
-        CommonMenuMes2.DrawMesWin();
+        const ui::node::Rect2 words = screen.PlaceOf("world_map/question/words");
+        CommonMenuMes2.text_x = static_cast<int>(words.x) + off_x + text_x - 20;
+        CommonMenuMes2.text_y = static_cast<int>(words.y) + off_y + text_y - 12;
     }
+    values.Set("words", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   CommonMenuMes2.Step();
+                   CommonMenuMes2.DrawMesWin();
+               }));
 
-    if (MenuMove.mode == MENU_MOVE_WORLD_MAP_DIRECT) {
-        MenuTextureReload(MenuMove.tex_block);
-        const int title_w = (GetMenuLangFlag() > LANG_JAPANESE) ? 0xE0 : 0xD8;
-        DrawMenuTree([&](ui::node::Control &parent) { AddMenuSprite(parent, MenuMoveTex, CRect_i_(0x3C, 0x28, title_w, 0x28), CRect_i_(0, 0, title_w, 0x28)); });
-    }
+    const float title_width = GetMenuLangFlag() > LANG_JAPANESE ? 224.0f : 216.0f;
+    values.Set("has_title", MenuMove.mode == MENU_MOVE_WORLD_MAP_DIRECT);
+    values.Set("title", static_cast<double>(title_width));
+    values.Set("title_cell", ui::node::Rect2{0.0f, 0.0f, title_width, 40.0f});
+
+    MenuTextureReload(MenuMove.tex_block);
+    DrawGameScreen(screen);
 
     if (MenuMove.state == MENU_MOVE_STATE_SELECT || MenuMove.state == MENU_MOVE_STATE_CONFIRM) {
         MenuMove.counter = 0;

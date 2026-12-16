@@ -241,6 +241,14 @@ void SetAllyPanel(ui::node::ScreenValues &values, const std::string &under, floa
  */
 void SetStandInPowder(ui::node::ScreenValues &values, const std::string &under, int money, int count, int alpha);
 
+/**
+ * The values of the Escape Powder's plate over the question of leaving a dungeon (game:escape_powder), at an alpha: the money, and how many powders
+ * there are beside the words (its `words` step, the caller's); and of a weapon's abilities in the weapon menu (game:weapon_abilities) at `under` in a
+ * screen's, from its flags, a row each, the list's middle at its place.
+ */
+void SetEscapePowder(ui::node::ScreenValues &values, int money, int count, int alpha);
+void SetWeaponAbilities(ui::node::ScreenValues &values, const std::string &under, int flags, int count, int x, int y, int alpha);
+
 /** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
 
@@ -319,6 +327,8 @@ void AddMenuHelpWindow(ui::node::Control &parent, CTexture *texture, int style, 
 /** The menus' help window (game:help_window), its middle stretched by tiles 16 wide and 22 high (MenuHelpWinDraw). */
 void AddMenuHelpWin(ui::node::Control &parent, int x, int y, float width, float height, int alpha);
 void SetHelpWindow(ui::node::ScreenValues &values, const std::string &under, int x, int y, float width, float height, int alpha);
+/** The same, its middle a size in pixels (MenuHelpWinDraw2's). */
+void SetHelpWindowPixels(ui::node::ScreenValues &values, const std::string &under, int x, int y, int middle_width, int middle_height, int alpha);
 
 /** A message window's frame (game:message_frame), its size in pixels. */
 void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int height);

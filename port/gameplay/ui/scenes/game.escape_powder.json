@@ -1,0 +1,27 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:escape_powder",
+  "root": {
+    "type": "control", "name": "escape_powder", "position": [50, 352],
+    "children": [
+      { "type": "control", "name": "plate", "position": [0, 0],
+        "bind": { "alpha": "alpha" }, "children": [
+          { "type": "scene", "name": "window", "scene": "game:help_window", "values": "window", "position": [0, 0] },
+          { "type": "scene", "name": "money", "scene": "game:money_board", "values": "money", "position": [0, -30], "size": [94, 29] },
+          { "type": "texture_rect", "name": "icon", "region": [0, 0, 32, 32], "expand": true, "position": [20, 16], "size": [32, 32],
+            "bind": { "picture": "sheet", "region": "cell" } },
+          { "type": "control", "name": "beside", "position": [0, 0],
+            "bind": { "position": "beside" }, "children": [
+              { "type": "texture_rect", "name": "times", "picture": "retail:btstatus2", "region": [96, 88, 16, 16], "expand": true, "position": [134, 24], "size": [16, 16] },
+              { "type": "control", "name": "held", "position": [162, 24], "children": [
+                  { "type": "sprite_number", "name": "count", "picture": "retail:stayframe", "digits": [0, 158, 12, 18], "overlap": 2, "position": [6, 0],
+                    "bind": { "number": "count", "position": "count_end" } }
+                ] }
+            ] }
+        ] },
+      { "type": "game_draw", "name": "words", "position": [56, 0],
+        "bind": { "draw": "words" } }
+    ]
+  }
+}

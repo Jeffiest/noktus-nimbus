@@ -9,6 +9,7 @@
 
 namespace dc::ui::node {
 class GameScreen;
+class ScreenValues;
 }
 
 namespace dc::game {
@@ -676,9 +677,9 @@ int MenuMoveKey();
 void DrawMenuMove();
 
 /**
- * Draws the escape item dialog with its count, its money board and its help window.
+ * Draws the Escape Powder's plate (game:escape_powder) with its count and the money.
  */
-void DrawEscapeItem(int x, int y, int alpha);
+void DrawEscapeItem(int alpha);
 
 /**
  * Waits for the world map and enters its textures and model.
@@ -700,9 +701,9 @@ void MenuDataSwap(MAP_JUMP_COMPARE *first, MAP_JUMP_COMPARE *second);
 int GetNearWorldPos(int direction, int *position);
 
 /**
- * Draws the plate that asks whether to travel to the chosen place.
+ * The values of the world map's marks (game:world_map), one for every place the party has already reached.
  */
-void DrawMapCheck(int alpha);
+void SetWorldMapMarks(ui::node::ScreenValues &values);
 
 /**
  * Initializes the battle manual menu from its placement data and load buffer.
@@ -761,9 +762,9 @@ public:
     void Step();
 
     /**
-     * Draws the message window's single line over the menu.
+     * The values of the list (game:weapon_abilities) at `under` in a screen's, its words a step; false with none to show.
      */
-    void Draw1(int x, int y, int draw_alpha);
+    bool SetList(ui::node::ScreenValues &values, const std::string &under);
 };
 
 STATIC_ASSERT(sizeof(MenuClsMes) == 0x20);

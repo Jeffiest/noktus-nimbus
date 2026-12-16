@@ -1,0 +1,32 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:weapon_abilities",
+  "root": {
+    "type": "control", "name": "weapon_abilities", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "control", "name": "top", "position": [0, 0],
+        "bind": { "position": "top", "alpha": "alpha" }, "children": [
+          { "type": "texture_rect", "name": "heading", "picture": "retail:perbrd", "region": [128, 104, 82, 24], "expand": true, "position": [30, -23], "size": [82, 23] }
+        ] },
+      { "type": "texture_rect", "name": "pointer", "picture": "retail:perbrd", "region": [128, 128, 32, 32], "expand": true, "position": [-36, -10], "size": [32, 32],
+        "bind": { "alpha": "alpha" } },
+      { "type": "control", "name": "list", "position": [0, 0],
+        "bind": { "position": "top", "alpha": "alpha" }, "children": [
+          { "type": "control", "name": "ability", "repeat": { "over": "abilities", "max": 13, "step": [0, 24] }, "position": [0, 0], "children": [
+              { "type": "texture_rect", "name": "left", "picture": "retail:perbrd", "region": [32, 128, 32, 24], "expand": true, "frame_step": [0, -24], "position": [0, 0], "size": [32, 24],
+                "bind": { "frame": "bad" } },
+              { "type": "texture_rect", "name": "middle", "picture": "retail:perbrd", "region": [64, 128, 20, 24], "expand": true, "frame_step": [0, -24], "position": [32, 0], "size": [100, 24],
+                "bind": { "frame": "bad" } },
+              { "type": "texture_rect", "name": "right", "picture": "retail:perbrd", "region": [120, 128, 8, 24], "expand": true, "frame_step": [0, -24], "position": [132, 0], "size": [8, 24],
+                "bind": { "frame": "bad" } },
+              { "type": "texture_rect", "name": "icon", "picture": "retail:charaface", "region": [236, 80, 20, 20], "expand": true, "position": [2, 2], "size": [20, 21],
+                "bind": { "region": "icon" } }
+            ] }
+        ] },
+      { "type": "game_draw", "name": "words", "position": [0, 0],
+        "bind": { "draw": "words" } }
+    ]
+  }
+}

@@ -24,7 +24,7 @@
       { "type": "scene", "name": "card", "scene": "game:weapon_card", "values": "card", "repeat": { "over": "cards", "max": 4 } },
       { "type": "game_draw", "name": "names", "bind": { "draw": "names", "visible": "has_names" } },
       { "type": "game_draw", "name": "cards_fade", "bind": { "draw": "cards_fade", "visible": "has_cards_fade" } },
-      { "type": "game_draw", "name": "abilities", "bind": { "draw": "abilities", "visible": "has_abilities" } },
+      { "type": "scene", "name": "abilities", "scene": "game:weapon_abilities", "values": "abilities", "bind": { "visible": "has_abilities" } },
       { "type": "scene", "name": "powders", "scene": "game:powder_counts", "values": "powders", "position": [0, 356], "bind": { "visible": "has_powders" } },
       { "type": "scene", "name": "prompt", "scene": "game:weapon_prompt", "values": "prompt", "position": [0, 0], "bind": { "visible": "has_prompt" } },
       { "type": "scene", "name": "dim", "scene": "game:screen_fill", "values": "dim", "position": [0, 0], "bind": { "visible": "has_preview" } },

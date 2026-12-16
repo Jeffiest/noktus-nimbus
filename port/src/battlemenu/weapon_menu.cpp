@@ -517,7 +517,7 @@ void SetWeaponCard(ui::node::ScreenValues &values, const std::string &under, int
 namespace {
 
 // The values of the weapons of the list in view (game:weapon_menu's cards), the first at x, and the steps over them: their names, the screen's sides
-// fading, and the message of the chosen one's abilities.
+// fading; and the chosen one's abilities.
 void SetWeaponCards(ui::node::ScreenValues &values, int x, float depth, int chara, int alpha) {
     const int     equipped_slot = BtlMenuStatusPt->equipped_weapon_slot[chara];
     const int     cursor = WepMenu.weapon_slot;
@@ -611,11 +611,12 @@ void SetWeaponCards(ui::node::ScreenValues &values, int x, float depth, int char
     values.Set("cards_fade", ui::node::ScreenStep([dim = WepMenu.mode != WEP_MENU_LIST ? 1 : 0](ui::node::Canvas &, const ui::node::Color &) {
                    FadeTexX(0, 0xCC, 0x1AE, 0xD2, const_cast<char *>("frame_image"), dim);
                }));
-    values.Set("has_abilities", WepMenu.state != WEP_STATE_STATUS_BREAK_EFFECT);
-    values.Set("abilities", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
-                   MenuMes.Step();
-                   MenuMes.Draw1(MenuMes.draw_x, MenuMes.draw_y, MenuMes.alpha);
-               }));
+    bool has_abilities = false;
+    if (WepMenu.state != WEP_STATE_STATUS_BREAK_EFFECT) {
+        MenuMes.Step();
+        has_abilities = MenuMes.SetList(values, "abilities.");
+    }
+    values.Set("has_abilities", has_abilities);
 }
 
 } // namespace

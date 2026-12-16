@@ -7295,52 +7295,57 @@ void DrawMenuMove() {
     PortDrawMenuMove();
 }
 
-void DrawEscapeItem(int x, int y, int alpha) {
-    float widths[7] = {8.6f, 9.0f, 9.0f, 11.0f, 9.0f, 9.0f, 9.0f};
-    int   u = 0;
-    int   v = 0;
+void SetEscapePowder(ui::node::ScreenValues &values, int money, int count, int alpha) {
+    constexpr std::array<float, 7> kWindow = {8.6f, 9.0f, 9.0f, 11.0f, 9.0f, 9.0f, 9.0f};
+    constexpr std::array<int, 7>   kShift = {0, 0, 0, 34, 0, 0, 0};
+    const int                      shift = kShift[static_cast<std::size_t>(BtlMenuNowLang)];
+    int                            u = 0;
+    int                            v = 0;
+    CTexture                      *icon = RetCTex(ITEM_ESCAPE_POWDER, u, v);
 
-    float height = 1.0f;
-    int   row_y = y + 0x10;
-    DrawMenuTree([&](ui::node::Control &parent) {
-        AddMenuHelpWin(parent, x, y, widths[BtlMenuNowLang], height, alpha);
-        AddMenuReload(parent, BtlMenuReadBlock);
+    values.Set("alpha", static_cast<double>(MenuAlpha(alpha)));
+    SetHelpWindow(values, "window.", 0, 0, kWindow[static_cast<std::size_t>(BtlMenuNowLang)], 1.0f, 0x80);
+    // See-through, as the game rounds it.
+    values.Set("window.alpha", alpha > 0 ? static_cast<double>(MenuAlpha((alpha * 100) >> 7) / MenuAlpha(alpha)) : 0.0);
+    values.Set("money.money", static_cast<double>(money));
+    values.Set("sheet", ui::node::GamePicture(icon));
+    values.Set("cell", ui::node::Rect2{static_cast<float>(u), static_cast<float>(v), 32.0f, 32.0f});
+    values.Set("beside", ui::node::Vec2{static_cast<float>(shift), 0.0f});
+    values.Set("count_end", ui::node::Vec2{static_cast<float>(GetNumberKeta(count) * 6), 0.0f});
+    values.Set("count", static_cast<double>(count));
+}
 
-        if (PerBoardTex == nullptr) {
-            PerBoardTex = TexManager.GetTexture("perbrd", -1);
-        }
+void DrawEscapeItem(int alpha) {
+    static ui::node::GameScreen screen("game:escape_powder");
+    ui::node::ScreenValues     &values = screen.Values();
 
-        int money = static_cast<CUserStatus *>(BtlMenuStatusPt)->money;
-        AddCommonMoneyBoard(parent, x, y - 0x1E, money, alpha);
-        s8        shift[7] = {0, 0, 0, 34, 0, 0, 0};
-        int       count = GetNowItemNum(ITEM_ESCAPE_POWDER, MenuItemPackPt);
-        CTexture *icon = RetCTex(0xAF, u, v);
-        AddMenuSprite(parent, icon, CRect_i_(x + 0x14, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
-        AddMenuSprite(parent, BtStatus, CRect_i_(x + 0x86 + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10)).modulate.a =
-            MenuAlpha(alpha);
-        int number_x = x + 0xA2 + shift[BtlMenuNowLang];
-        number_x += GetNumberKeta(count) * 6;
-        AddMenuNumber(parent, count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
-    });
-    s16 messages[7] = {0x138, 0x1A8, 0x1A8, 0x1A8, 0x1A8, 0x1A8, 0x1A8};
+    SetEscapePowder(values, static_cast<CUserStatus *>(BtlMenuStatusPt)->money, GetNowItemNum(ITEM_ESCAPE_POWDER, MenuItemPackPt), alpha);
+    // The words stay the game's message until message windows are on the framework.
+    values.Set("words", ui::node::ScreenStep([alpha, at = screen.PlaceOf("escape_powder/words")](ui::node::Canvas &, const ui::node::Color &) {
+                   const int mes_no = BtlMenuNowLang == LANG_JAPANESE ? 0x138 : 0x1A8;
+                   const int x = static_cast<int>(at.x);
+                   int       y = static_cast<int>(at.y);
 
-    if (CommonMenuMes1.mes_made != messages[BtlMenuNowLang]) {
-        CommonMenuMes1.mes_no[0] = 0x113;
-        CommonMenuMes1.MakeMesWin(messages[BtlMenuNowLang]);
-    }
+                   if (CommonMenuMes1.mes_made != mes_no) {
+                       CommonMenuMes1.mes_no[0] = 0x113;
+                       CommonMenuMes1.MakeMesWin(mes_no);
+                   }
 
-    if (BtlMenuNowLang > LANG_JAPANESE) {
-        row_y += 0x10;
-        CommonMenuMes1.line_pos[0].x = x + 0x38;
-        CommonMenuMes1.line_pos[0].y = row_y - 0x14;
-        CommonMenuMes1.line_pos[1].x = x + 0x3C;
-        CommonMenuMes1.line_pos[1].y = row_y;
-    }
+                   if (BtlMenuNowLang > LANG_JAPANESE) {
+                       y += 0x10;
+                       CommonMenuMes1.line_pos[0].x = x;
+                       CommonMenuMes1.line_pos[0].y = y - 4;
+                       CommonMenuMes1.line_pos[1].x = x + 4;
+                       CommonMenuMes1.line_pos[1].y = y + 0x10;
+                   }
 
-    MenuTextureReload(CommonMenuMes1.tex_block);
-    CommonMenuMes1.edge_alpha = alpha;
-    CommonMenuMes1.stay_frame = false;
-    DrawMenuClsMes(&CommonMenuMes1, x + 0x38, row_y - 0x10);
+                   MenuTextureReload(CommonMenuMes1.tex_block);
+                   CommonMenuMes1.edge_alpha = alpha;
+                   CommonMenuMes1.stay_frame = false;
+                   DrawMenuClsMes(&CommonMenuMes1, x, y);
+               }));
+    MenuTextureReload(BtlMenuReadBlock);
+    DrawGameScreen(screen);
 }
 
 namespace {
@@ -7603,37 +7608,23 @@ int WorldMapMoveKey() {
 
 } // namespace
 
-/**
- * Marks every world-map place the party has already reached.
- */
-void DrawMapCheck(int alpha) {
-    CRect_i_ dst(0, 0, 0x10, 0xF);
-    CRect_i_ src(0, 0x68, 0x15, 0x15);
+void SetWorldMapMarks(ui::node::ScreenValues &values) {
+    int marks = 0;
 
-    DrawMenuTree([&](ui::node::Control &parent) {
-        for (int i = 0; i < 16; i++) {
-            WORLD_MAP_POS *place = &TownOrDngPos[i];
+    for (int i = 0; i < 16; i++) {
+        WORLD_MAP_POS &place = TownOrDngPos[i];
+        CFrame              *frame = place.visited > 0 && MenuCharaFrame.frame != nullptr ? MenuCharaFrame.frame->SearchFrame(place.frame) : nullptr;
 
-            if (place->visited > 0) {
-                CFrame *frame = MenuCharaFrame.frame->SearchFrame(place->frame);
-
-                if (frame != nullptr) {
-                    int pos[2];
-
-                    Get3DPosTo2DPos(frame, pos);
-                    dst.x = pos[0];
-                    dst.y = pos[1];
-                    src.x = 0;
-
-                    if (MenuMove.start_place == i) {
-                        src.x += 0x14;
-                    }
-
-                    AddMenuSprite(parent, MenuMoveTex, dst, src);
-                }
-            }
+        if (frame != nullptr) {
+            const std::string mark = std::format("marks.{}.", marks++);
+            int               pos[2];
+            Get3DPosTo2DPos(frame, pos);
+            values.Set(mark + "place", ui::node::Vec2{static_cast<float>(pos[0]), static_cast<float>(pos[1])});
+            values.Set(mark + "start", MenuMove.start_place == i ? 1.0 : 0.0);
         }
-    });
+    }
+
+    values.Set("marks", static_cast<double>(marks));
 }
 
 namespace {
@@ -8207,90 +8198,44 @@ void MenuClsMes::Step() {
     }
 }
 
-namespace {
+void SetWeaponAbilities(ui::node::ScreenValues &values, const std::string &under, int flags, int count, int x, int y, int alpha) {
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    values.Set(under + "alpha", static_cast<double>(MenuAlpha(alpha)));
+    values.Set(under + "top", ui::node::Vec2{0.0f, static_cast<float>(count * -10)});
 
-/**
- * Shifts a message line's x left by five pixels for each of its characters.
- */
-int MesLineX(int x, int len) {
-    return x - len * 5;
+    int shown = 0;
+    for (int option = 1; option <= 13; option++) {
+        if ((flags & (1 << option)) == 0) {
+            continue;
+        }
+
+        const std::string ability = std::format("{}abilities.{}.", under, shown++);
+        // Two columns of icons, seven to the first; the second's first two stand the other way round.
+        const int icon = option == 8 ? 2 : option == 9 ? 1 : option > 7 ? option - 7 : option;
+        values.Set(ability + "bad", IsWeaponOptionGoodOrBad(option) ? 0.0 : 1.0);
+        values.Set(ability + "icon", ui::node::Rect2{option < 8 ? 236.0f : 216.0f, static_cast<float>(20 * (icon - 1) + 80), 20.0f, 20.0f});
+    }
+    values.Set(under + "abilities", static_cast<double>(shown));
 }
 
-} // namespace
-
-void MenuClsMes::Draw1(int x, int y, int draw_alpha) {
-    if (message != nullptr && weapon != nullptr) {
-        int row_y = y;
-        int option = 0;
-
-        switch (mode) {
-            case MENU_CLSMES_OFF:
-                break;
-            case MENU_CLSMES_OPTIONS:
-            case MENU_CLSMES_UNK_2:
-                if (option_flags == 0 || option_flags == 1) {
-                    return;
-                }
-
-                row_y -= option_count * 10;
-                CRect_i_  left(0x20, 0x80, 0x20, 0x18);
-                CRect_i_  middle(0x40, 0x80, 0x14, 0x18);
-                CRect_i_  right(0x78, 0x80, 0x8, 0x18);
-                CRect_i_  icon_src(0xEC, 0x50, 0x14, 0x14);
-                CTexture *face = TexManager.GetTexture("charaface", -1);
-                DrawMenuTree([&](ui::node::Control &parent) {
-                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x1E, row_y - 0x17, 0x52, 0x17), CRect_i_(0x80, 0x68, 0x52, 0x18)).modulate.a = MenuAlpha(alpha);
-                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x - 0x24, y - 10, 0x20, 0x20), CRect_i_(0x80, 0x80, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
-
-                    for (option = 1; option <= 13; option++) {
-                        if (option == 8) {
-                            icon_src.x -= icon_src.width;
-                        }
-
-                        if (option_flags & (1 << option)) {
-                            if (IsWeaponOptionGoodOrBad(option)) {
-                                left.y = middle.y = right.y = 0x80;
-                            } else {
-                                left.y = middle.y = right.y = 0x68;
-                            }
-
-                            int icon = option;
-
-                            if (option > 7) {
-                                icon = option - 7;
-                            }
-
-                            if (option == 8 && icon == 1) {
-                                icon++;
-                            }
-
-                            if (option == 9 && icon == 2) {
-                                icon--;
-                            }
-
-                            icon_src.y = icon_src.height * (icon - 1) + 0x50;
-                            AddMenuSprite(parent, PerBoardTex, CRect_i_(x, row_y, left.width, left.height), left).modulate.a = MenuAlpha(alpha);
-                            AddMenuSprite(parent, PerBoardTex, CRect_i_(x + left.width, row_y, 100, middle.height), middle).modulate.a = MenuAlpha(alpha);
-                            AddMenuSprite(parent, PerBoardTex, CRect_i_(x + left.width + 100, row_y, right.width, right.height), right).modulate.a = MenuAlpha(alpha);
-                            AddMenuSprite(parent, face, CRect_i_(x + 2, row_y + 2, 0x14, 0x15), icon_src).modulate.a = MenuAlpha(alpha);
-                            row_y += left.height;
-                        }
-                    }
-                });
-
-                MenuTextureReload(message->tex_block);
-                x += 0xB;
-                row_y = y - option_count * 10;
-
-                for (option = 0; option < option_count; option++, row_y += left.height) {
-                    SetLinePos(message, option, MesLineX(x + 0x11, message->GetMesLen_system(message->mes_no[option])), row_y);
-                }
-
-                message->edge_alpha = alpha;
-                message->DrawMesWin();
-                break;
-        }
+bool MenuClsMes::SetList(ui::node::ScreenValues &values, const std::string &under) {
+    if (message == nullptr || weapon == nullptr || (mode != MENU_CLSMES_OPTIONS && mode != MENU_CLSMES_UNK_2) || option_flags == 0 || option_flags == 1) {
+        return false;
     }
+
+    SetWeaponAbilities(values, under, option_flags, option_count, draw_x, draw_y, alpha);
+    // The words stay the game's message until message windows are on the framework, each line centred on its row.
+    values.Set(under + "words", ui::node::ScreenStep([this, x = draw_x + 0xB + 0x11, y = draw_y - option_count * 10](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(message->tex_block);
+
+                   for (int option = 0; option < option_count; option++) {
+                       SetLinePos(message, option, x - message->GetMesLen_system(message->mes_no[option]) * 5, y + option * 24);
+                   }
+
+                   message->edge_alpha = alpha;
+                   message->DrawMesWin();
+               }));
+    return true;
 }
 
 } // namespace dc::game

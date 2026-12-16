@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <array>
+#include <bit>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -2857,6 +2858,91 @@ struct RetailName {
         for (int corner_no = 0; corner_no < 4; corner_no++) {
             AddMenuSpriteColoured(parent, NameTemp, CRect_i_(corner[corner_no][0], corner[corner_no][1], 12, 12), CRect_i_(cell[corner_no][0], cell[corner_no][1], 16, 16), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
         }
+    }
+};
+
+// The weapon menu's abilities and the Escape Powder's plate as they were drawn before their documents, word for word, the trees of them.
+struct RetailPlates {
+    static void Abilities(int x, int y, int option_flags, int option_count, int alpha) {
+        int row_y = y;
+        int option = 0;
+        row_y -= option_count * 10;
+        CRect_i_  left(0x20, 0x80, 0x20, 0x18);
+        CRect_i_  middle(0x40, 0x80, 0x14, 0x18);
+        CRect_i_  right(0x78, 0x80, 0x8, 0x18);
+        CRect_i_  icon_src(0xEC, 0x50, 0x14, 0x14);
+        CTexture *face = TexManager.GetTexture("charaface", -1);
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuSprite(parent, PerBoardTex, CRect_i_(x + 0x1E, row_y - 0x17, 0x52, 0x17), CRect_i_(0x80, 0x68, 0x52, 0x18)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, PerBoardTex, CRect_i_(x - 0x24, y - 10, 0x20, 0x20), CRect_i_(0x80, 0x80, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+
+            for (option = 1; option <= 13; option++) {
+                if (option == 8) {
+                    icon_src.x -= icon_src.width;
+                }
+
+                if (option_flags & (1 << option)) {
+                    if (IsWeaponOptionGoodOrBad(option)) {
+                        left.y = middle.y = right.y = 0x80;
+                    } else {
+                        left.y = middle.y = right.y = 0x68;
+                    }
+
+                    int icon = option;
+
+                    if (option > 7) {
+                        icon = option - 7;
+                    }
+
+                    if (option == 8 && icon == 1) {
+                        icon++;
+                    }
+
+                    if (option == 9 && icon == 2) {
+                        icon--;
+                    }
+
+                    icon_src.y = icon_src.height * (icon - 1) + 0x50;
+                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x, row_y, left.width, left.height), left).modulate.a = MenuAlpha(alpha);
+                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + left.width, row_y, 100, middle.height), middle).modulate.a = MenuAlpha(alpha);
+                    AddMenuSprite(parent, PerBoardTex, CRect_i_(x + left.width + 100, row_y, right.width, right.height), right).modulate.a = MenuAlpha(alpha);
+                    AddMenuSprite(parent, face, CRect_i_(x + 2, row_y + 2, 0x14, 0x15), icon_src).modulate.a = MenuAlpha(alpha);
+                    row_y += left.height;
+                }
+            }
+        });
+    }
+
+    inline static int     BtlMenuNowLang = 0;
+    inline static int     held = 0;
+    static int            GetNowItemNum(int, ITEM_PACK *) { return held; }
+    static constexpr RECT NumberSprite[2] = {{0, 176, 12, 12}, {0, 158, 12, 18}};
+    static void           EscapeItem(int x, int y, int alpha) {
+        float widths[7] = {8.6f, 9.0f, 9.0f, 11.0f, 9.0f, 9.0f, 9.0f};
+        int   u = 0;
+        int   v = 0;
+        float height = 1.0f;
+        int   row_y = y + 0x10;
+        DrawMenuTree([&](ui::node::Control &parent) {
+            AddMenuHelpWin(parent, x, y, widths[BtlMenuNowLang], height, alpha);
+            AddMenuReload(parent, BtlMenuReadBlock);
+
+            if (PerBoardTex == nullptr) {
+                PerBoardTex = TexManager.GetTexture("perbrd", -1);
+            }
+
+            int money = static_cast<CUserStatus *>(BtlMenuStatusPt)->money;
+            AddCommonMoneyBoard(parent, x, y - 0x1E, money, alpha);
+            s8        shift[7] = {0, 0, 0, 34, 0, 0, 0};
+            int       count = GetNowItemNum(ITEM_ESCAPE_POWDER, MenuItemPackPt);
+            CTexture *icon = RetCTex(0xAF, u, v);
+            AddMenuSprite(parent, icon, CRect_i_(x + 0x14, row_y, 0x20, 0x20), CRect_i_(u, v, 0x20, 0x20)).modulate.a = MenuAlpha(alpha);
+            AddMenuSprite(parent, BtStatus, CRect_i_(x + 0x86 + shift[BtlMenuNowLang], row_y + 8, 0x10, 0x10), CRect_i_(0x60, 0x58, 0x10, 0x10)).modulate.a =
+                MenuAlpha(alpha);
+            int number_x = x + 0xA2 + shift[BtlMenuNowLang];
+            number_x += GetNumberKeta(count) * 6;
+            AddMenuNumber(parent, count, number_x, row_y + 8, StayTex, NumberSprite[1], 2, alpha);
+        });
     }
 };
 #pragma clang diagnostic pop
@@ -6512,6 +6598,132 @@ TEST(MenuTree, TheShippedStandInPowderDrawsWhatRetailDrew) {
     EXPECT_EQ((Vec2{powder.x, powder.y}), (Vec2{0x5C, 0x138}));
     const Rect2 words = quick.PlaceOf("quick_change/powder/stand_in_powder/words");
     EXPECT_EQ((Vec2{words.x, words.y}), (Vec2{0xA0, 0x154}));
+}
+
+// The weapon menu's list of a weapon's abilities, every one by itself and all the mixes a byte of them makes, and the Escape Powder's plate, as shipped,
+// against what they were drawn with before, word for word; and the world map's parts where its code had them.
+TEST(MenuTree, TheShippedAbilitiesAndEscapePlateDrawWhatRetailDrew) {
+    for (const char *name : {"game.help_window.json", "game.money_board.json", "game.escape_powder.json", "game.weapon_abilities.json", "game.world_map.json"}) {
+        ReadShipped(name);
+    }
+    const auto save = std::make_unique<game::CSaveData>();
+    struct Globals {
+        std::array<game::CTexture, 5>          textures{};
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        std::array<game::CTexture *, 5>        sheets = {game::PerBoardTex, game::BtStatus, game::StayTex, game::WepIcon, game::ItemIcon};
+        decltype(game::BtlMenuStatusPt)        status = game::BtlMenuStatusPt;
+        s32                                    block = game::BtlMenuReadBlock;
+        Globals() { std::copy_n(&game::TexManager.textures[3], textures.size(), textures.begin()); }
+        ~Globals() {
+            std::copy(textures.begin(), textures.end(), &game::TexManager.textures[3]);
+            game::TexManager.texture_max = texture_max;
+            game::PerBoardTex = sheets[0];
+            game::BtStatus = sheets[1];
+            game::StayTex = sheets[2];
+            game::WepIcon = sheets[3];
+            game::ItemIcon = sheets[4];
+            game::BtlMenuStatusPt = status;
+            game::BtlMenuReadBlock = block;
+        }
+    } globals;
+    constexpr std::array<const char *, 5> kNames = {"perbrd", "btstatus2", "stayframe", "charaface", "itemicon"};
+    for (std::size_t i = 0; i < kNames.size(); i++) {
+        game::CTexture &texture = game::TexManager.textures[3 + i];
+        texture = {};
+        texture.block = -1;
+        std::strcpy(texture.name, kNames[i]);
+    }
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 8);
+    game::PerBoardTex = &game::TexManager.textures[3];
+    game::BtStatus = &game::TexManager.textures[4];
+    game::StayTex = &game::TexManager.textures[5];
+    game::ItemIcon = &game::TexManager.textures[7];
+    game::BtlMenuStatusPt = save->GetDngStatus();
+    game::BtlMenuReadBlock = -1; // No texture blocks here to reload.
+    int        pieces = 0;
+    const auto same = [&](auto &&was, GameScreen &now) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            was();
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            game::DrawGameScreen(now);
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}", i));
+            const RecordingCanvas::Op &a = after.ops[i];
+            const RecordingCanvas::Op &b = before.ops[i];
+            bool                       named = a.picture == b.picture;
+            for (std::size_t n = 0; n < kNames.size(); n++) {
+                named = named || (b.picture == GamePicture(&game::TexManager.textures[3 + n]).id && a.picture == MenuPicture(kNames[n]).id);
+            }
+            EXPECT_TRUE(named);
+            ASSERT_EQ(a.kind, b.kind);
+            ASSERT_EQ(a.rect, b.rect);
+            ASSERT_EQ(a.source, b.source);
+            ASSERT_EQ(std::lround(a.color.a * 128.0f), std::lround(b.color.a * 128.0f));
+            pieces++;
+        }
+    };
+
+    GameScreen list("game:weapon_abilities");
+    for (int mix = 1; mix < 1 << 13; mix += mix < 260 ? 1 : 37) {
+        SCOPED_TRACE(mix);
+        const int flags = mix << 1;
+        const int count = std::popcount(static_cast<unsigned>(flags));
+        game::SetWeaponAbilities(list.Values(), "", flags, count, 240, 174, 0x41);
+        same([&] { game::RetailPlates::Abilities(240, 174, flags, count, 0x41); }, list);
+        if (HasFatalFailure()) {
+            return;
+        }
+    }
+    EXPECT_GT(pieces, 5000);
+
+    GameScreen escape("game:escape_powder");
+    const auto language = game::BtlMenuNowLang;
+    for (int lang = 0; lang < 7; lang++) {
+        for (const int alpha : {0x80, 0x66, 0x30}) {
+            for (const int count : {0, 3, 12}) {
+                SCOPED_TRACE(std::format("language {} alpha {} count {}", lang, alpha, count));
+                game::BtlMenuNowLang = static_cast<decltype(game::BtlMenuNowLang)>(lang);
+                game::RetailPlates::BtlMenuNowLang = lang;
+                game::RetailPlates::held = count;
+                static_cast<game::CUserStatus *>(game::BtlMenuStatusPt)->money = 324;
+                game::SetEscapePowder(escape.Values(), 324, count, alpha);
+                same([&] { game::RetailPlates::EscapeItem(0x32, 0x160, alpha); }, escape);
+            }
+        }
+    }
+    game::BtlMenuNowLang = language;
+    const Rect2 words = escape.PlaceOf("escape_powder/words");
+    EXPECT_EQ((Vec2{words.x, words.y}), (Vec2{0x32 + 0x38, 0x160}));
+
+    GameScreen  map("game:world_map");
+    const Rect2 asked = map.PlaceOf("world_map/question/words");
+    EXPECT_EQ((Vec2{asked.x, asked.y}), (Vec2{318 + 20, 352 + 12}));
+    EXPECT_EQ(map.PlaceOf("world_map/hand/shadow"), (Rect2{2, 2, 0x1E, 0x20}));
+    const Rect2 title = map.PlaceOf("world_map/title");
+    EXPECT_EQ((Vec2{title.x, title.y}), (Vec2{0x3C, 0x28}));
+
+    // The words run while their plate has faded away, as the game's message did.
+    int  ran = 0;
+    const ScreenStep mark([&ran](Canvas &, const Color &) { ran++; });
+    escape.Values().Set("words", mark);
+    list.Values().Set("words", mark);
+    game::SetEscapePowder(escape.Values(), 324, 1, 0);
+    game::SetWeaponAbilities(list.Values(), "", 2, 1, 240, 174, 0);
+    RecordingCanvas faded;
+    {
+        const game::ScopedTreeCanvas set(faded);
+        game::DrawGameScreen(escape);
+        game::DrawGameScreen(list);
+    }
+    EXPECT_EQ(ran, 2);
+    EXPECT_TRUE(faded.ops.empty());
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.
