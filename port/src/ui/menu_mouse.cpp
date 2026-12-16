@@ -3,8 +3,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <format>
 #include <numbers>
 #include <span>
+#include <string_view>
 
 #include "battlemenu.hpp"
 #include "battlemenu/internal.hpp"
@@ -160,25 +162,27 @@ void RingMouse(const MenuPointerTake &take) {
     }
 }
 
-// A two-line yes-or-no plate drawn at (x, y) by AddDngYesNoDialog: Yes is the first line.
-// Returns 0 over Yes, 1 over No, -1 elsewhere.
-int YesNoHit(int x, int y, float px, float py) {
-    if (px < x || px >= x + 0x60) {
-        return -1;
-    }
-    if (py >= y && py < y + 0x1C) {
-        return 0;
-    }
-    if (py >= y + 0x1C && py < y + 0x3C) {
-        return 1;
-    }
-    return -1;
+// A screen's control as a place to point at.
+Rect RectOf(const node::Rect2 &place) {
+    return {static_cast<int>(place.x), static_cast<int>(place.y), static_cast<int>(place.Right()), static_cast<int>(place.Bottom())};
 }
+
+// The YES and NO plates, one a little over the other.
+struct YesNoPlaces {
+    Rect yes;
+    Rect no;
+};
+
+// Where AddDngYesNoDialog draws them at x and y.
+constexpr YesNoPlaces YesNoAt(int x, int y) { return {{x, y, x + 0x60, y + 0x20}, {x, y + 0x1C, x + 0x60, y + 0x3C}}; }
+
+// Returns 0 over Yes, 1 over No (which lies over Yes's foot), -1 elsewhere.
+int YesNoHit(const YesNoPlaces &at, float px, float py) { return at.no.Contains(px, py) ? 1 : at.yes.Contains(px, py) ? 0 : -1; }
 
 // Hover and click on a yes-or-no plate whose answer the game keeps in *answer (0 is Yes).
 template <typename T>
-void YesNoMouse(const MenuPointerTake &take, int x, int y, T *answer) {
-    int hit = take.pointing ? YesNoHit(x, y, g_battle.x, g_battle.y) : -1;
+void YesNoMouse(const MenuPointerTake &take, const YesNoPlaces &at, T *answer) {
+    int hit = take.pointing ? YesNoHit(at, g_battle.x, g_battle.y) : -1;
     if (hit >= 0 && hit != *answer && take.moved) {
         *answer = static_cast<T>(hit);
         ComMenuSePlay(MENU_SOUND_CURSOR);
@@ -194,10 +198,15 @@ void YesNoMouse(const MenuPointerTake &take, int x, int y, T *answer) {
 // The scroll bar of the personal board (the item board, the attachments board, the Georama board):
 // arrows at its ends step a row, a press on the track takes hold of the thumb, which follows the
 // pointer while the button is held.
-const Rect kScrollUp = {566, 124, 588, 142};
-const Rect kScrollDown = {566, 254, 588, 272};
-const Rect kScrollTrack = {566, 142, 588, 254};
-bool       g_scroll_drag = false;
+struct ScrollPlaces {
+    Rect up;
+    Rect track;
+    Rect down;
+};
+
+// On a board standing at (340, 120).
+const ScrollPlaces kScroll = {{566, 124, 588, 142}, {566, 142, 588, 254}, {566, 254, 588, 272}};
+bool               g_scroll_drag = false;
 
 // Scrolls a board to top_row, and brings the cursor into the rows shown if it sat on the cells.
 void ScrollBoardTo(PERSONAL_BOARD &board, int max, int top_row, bool follow) {
@@ -219,7 +228,7 @@ void ScrollBoardTo(PERSONAL_BOARD &board, int max, int top_row, bool follow) {
 }
 
 // Returns true when the pointer is working the scroll bar.
-bool BoardScrollBar(const MenuPointerTake &take, PERSONAL_BOARD &board, int max, bool follow) {
+bool BoardScrollBar(const MenuPointerTake &take, PERSONAL_BOARD &board, int max, bool follow, const ScrollPlaces &at = kScroll) {
     if ((take.held & 1) == 0) {
         g_scroll_drag = false;
     }
@@ -229,21 +238,21 @@ bool BoardScrollBar(const MenuPointerTake &take, PERSONAL_BOARD &board, int max,
     float x = g_battle.x;
     float y = g_battle.y;
     if ((take.clicked & 1) != 0) {
-        if (kScrollUp.Contains(x, y)) {
+        if (at.up.Contains(x, y)) {
             ScrollBoardTo(board, max, board.top_row - 1, follow);
             return true;
         }
-        if (kScrollDown.Contains(x, y)) {
+        if (at.down.Contains(x, y)) {
             ScrollBoardTo(board, max, board.top_row + 1, follow);
             return true;
         }
-        if (kScrollTrack.Contains(x, y)) {
+        if (at.track.Contains(x, y)) {
             g_scroll_drag = true;
         }
     }
     if (g_scroll_drag) {
         int   last_top = std::max(max / 5 - 4, 0);
-        float fraction = (y - kScrollTrack.top - 8.0f) / static_cast<float>(kScrollTrack.bottom - kScrollTrack.top - 16);
+        float fraction = (y - at.track.top - 8.0f) / static_cast<float>(at.track.bottom - at.track.top - 16);
         ScrollBoardTo(board, max, static_cast<int>(std::lround(std::clamp(fraction, 0.0f, 1.0f) * last_top)), follow);
         return true;
     }
@@ -288,7 +297,7 @@ void DiscardMouse(const MenuPointerTake &take) {
         g_discard.active = false;
         return;
     }
-    int hit = YesNoHit(kDiscardPlateX, kDiscardPlateY, g_battle.x, g_battle.y);
+    int hit = YesNoHit(YesNoAt(kDiscardPlateX, kDiscardPlateY), g_battle.x, g_battle.y);
     if (hit >= 0 && hit != g_discard.answer && take.moved) {
         g_discard.answer = hit;
         ComMenuSePlay(MENU_SOUND_CURSOR);
@@ -464,28 +473,25 @@ void AlliesMouse(const MenuPointerTake &take) {
     }
 }
 
-// The item page: the quick-use slots, the party member's panel, the personal board with its tabs,
-// arrows and trash can, and the confirmation of a power-up. Each place the pointer can be over is
-// where DrawMenuWaku puts the game's brackets for it (ItemMenuModeDraw).
-const Rect kItemQuickSlot[3] = {
-    {85,  102, 127, 136},
-    {149, 102, 191, 136},
-    {213, 102, 255, 136},
-};
-const Rect kItemWeapon = {68, 189, 110, 223};
-const Rect kItemDefense = {112, 189, 154, 223};
-const Rect kItemChara = {192, 188, 296, 292};
+// The board and the trash can the other boards' screens (the weapon menu's, the Georama parts') draw at (340, 120) and (562, 268).
 const Rect kItemBoard = {355, 124, 555, 284};
 const Rect kItemTrash = {557, 270, 601, 304};
-// The party arrows round the panel and the page arrows over the board.
-const Rect kItemPartyLeft = {46, 150, 80, 184};
-const Rect kItemPartyRight = {278, 150, 312, 184};
-const Rect kItemPageLeft = {322, 38, 356, 72};
-const Rect kItemPageRight = {552, 38, 586, 72};
 
-Rect ItemPageTab(int page) {
-    int left = 0x154 + 0xE + page * 0x44;
-    return Rect{left, 72, left + 0x44, 120};
+// A place in the item menu's scene, which says where each thing the pointer can be over is: what its cursor frames, and more.
+Rect ItemPlace(std::string_view path) { return RectOf(ItemMenuScreen().PlaceOf(std::format("item_menu/{}", path))); }
+
+// The arrows either side of what they turn, each the pointer's a little beyond its picture, wherever it has bobbed to.
+struct ArrowPlaces {
+    Rect left;
+    Rect right;
+};
+
+ArrowPlaces ItemArrowPlaces(std::string_view path) {
+    constexpr int kWidth = 34;
+    const Rect    both = ItemPlace(path);
+    const int     left = both.left - 4;
+    const int     right = both.right + 4;
+    return {{left, both.top - 6, left + kWidth, both.bottom + 6}, {right - kWidth, both.top - 6, right, both.bottom + 6}};
 }
 
 bool ItemPanelMode(int mode) {
@@ -495,7 +501,8 @@ bool ItemPanelMode(int mode) {
 
 void ItemMouse(const MenuPointerTake &take) {
     if (ItemMenuMode.state == ITEM_MENU_STATE_POWERUP_CONFIRM) {
-        YesNoMouse(take, 0x114, 0xE6, &ItemMenuMode.confirm);
+        YesNoMouse(take, {ItemPlace("question/powerup_question/answers/yes_no/yes"), ItemPlace("question/powerup_question/answers/yes_no/no")},
+                   &ItemMenuMode.confirm);
         return;
     }
     if (ItemMenuMode.state != ITEM_MENU_STATE_IDLE) {
@@ -517,7 +524,12 @@ void ItemMouse(const MenuPointerTake &take) {
     bool            clicked = (take.clicked & 1) != 0;
     bool            act = take.moved || clicked;
 
-    if (BoardScrollBar(take, board, PersonalRetMax(board.page), ItemMenuMode.mode == ITEM_MENU_BOARD)) {
+    const ScrollPlaces scroll = {ItemPlace("board/item_board/scroll_bar/board_scroll_bar/up_area"),
+                                 ItemPlace("board/item_board/scroll_bar/board_scroll_bar/travel_area"),
+                                 ItemPlace("board/item_board/scroll_bar/board_scroll_bar/down_area")};
+    const Rect         cells = ItemPlace("board/item_board/cell_area");
+
+    if (BoardScrollBar(take, board, PersonalRetMax(board.page), ItemMenuMode.mode == ITEM_MENU_BOARD, scroll)) {
         return;
     }
 
@@ -528,46 +540,49 @@ void ItemMouse(const MenuPointerTake &take) {
     int tab = -1;
     int arrow = 0;
     for (int i = 0; i < 3; ++i) {
-        if (kItemQuickSlot[i].Contains(x, y)) {
+        if (ItemPlace(std::format("active_items/active_items/cursors/{}/cursor", i)).Contains(x, y)) {
             mode = ITEM_MENU_QUICK_SLOTS;
             cursor = i;
         }
     }
-    if (kItemWeapon.Contains(x, y)) {
+    if (ItemPlace("member/member_panel/weapon_cursor").Contains(x, y)) {
         mode = ITEM_MENU_WEAPON;
-    } else if (kItemDefense.Contains(x, y)) {
+    } else if (ItemPlace("member/member_panel/defense_cursor").Contains(x, y)) {
         mode = ITEM_MENU_DEFENSE;
-    } else if (kItemChara.Contains(x, y)) {
+    } else if (ItemPlace("member/member_panel/member_cursor").Contains(x, y)) {
         mode = ITEM_MENU_CHARA;
-    } else if (kItemBoard.Contains(x, y)) {
-        int column = static_cast<int>((x - kItemBoard.left) / 40);
-        int row = static_cast<int>((y - kItemBoard.top) / 40);
+    } else if (cells.Contains(x, y)) {
+        // Five to a row, four rows.
+        int column = static_cast<int>((x - static_cast<float>(cells.left)) / (static_cast<float>(cells.right - cells.left) / 5.0f));
+        int row = static_cast<int>((y - static_cast<float>(cells.top)) / (static_cast<float>(cells.bottom - cells.top) / 4.0f));
         int index = (board.top_row + row) * 5 + column;
         if (index < PersonalRetMax(board.page)) {
             mode = ITEM_MENU_BOARD;
             area = PERSONAL_BOARD_AREA_CELLS;
             cursor = index;
         }
-    } else if (kItemTrash.Contains(x, y)) {
+    } else if (ItemPlace("trash_can/trash_can/area").Contains(x, y)) {
         mode = ITEM_MENU_BOARD;
         area = PERSONAL_BOARD_AREA_TRASH;
     }
     for (int i = 0; i < 3; ++i) {
-        if (ItemPageTab(i).Contains(x, y)) {
+        if (ItemPlace(std::format("board/item_board/tabs/board_tabs/areas/{}/area", i)).Contains(x, y)) {
             tab = i;
         }
     }
     if (BtlMenuStatusPt->party_size > 1 && ItemPanelMode(ItemMenuMode.mode)) {
-        if (kItemPartyLeft.Contains(x, y)) {
+        const ArrowPlaces arrows = ItemArrowPlaces("member_arrows");
+        if (arrows.left.Contains(x, y)) {
             arrow = -1;
-        } else if (kItemPartyRight.Contains(x, y)) {
+        } else if (arrows.right.Contains(x, y)) {
             arrow = 1;
         }
     }
     if (!ItemPanelMode(ItemMenuMode.mode)) {
-        if (kItemPageLeft.Contains(x, y)) {
+        const ArrowPlaces arrows = ItemArrowPlaces("board_arrows");
+        if (arrows.left.Contains(x, y)) {
             arrow = -1;
-        } else if (kItemPageRight.Contains(x, y)) {
+        } else if (arrows.right.Contains(x, y)) {
             arrow = 1;
         }
     }
@@ -575,7 +590,7 @@ void ItemMouse(const MenuPointerTake &take) {
     if (take.wheel != 0.0f) {
         // Over the board it scrolls; elsewhere it turns the page or the party member.
         bool forward = take.wheel < 0.0f;
-        if (kItemBoard.Contains(x, y)) {
+        if (cells.Contains(x, y)) {
             BoardWheel(take, board, PersonalRetMax(board.page), ItemMenuMode.mode == ITEM_MENU_BOARD);
         } else {
             MenuPointerPress(forward ? kInputR1 : kInputL1);
@@ -602,7 +617,7 @@ void ItemMouse(const MenuPointerTake &take) {
             bool same = mode == g_item_drag_mode && cursor == g_item_drag_cursor && area == g_item_drag_area;
             if (mode >= 0 && !same) {
                 MenuPointerPress(kInputCross);
-            } else if (mode < 0 && tab < 0 && arrow == 0 && !kScrollTrack.Contains(x, y)) {
+            } else if (mode < 0 && tab < 0 && arrow == 0 && !scroll.track.Contains(x, y)) {
                 AskToDiscard();
             }
         }
@@ -970,10 +985,10 @@ bool WeaponMouse(const MenuPointerTake &take) {
             return true;
         case WEP_MENU_LEVELUP_CONFIRM:
         case WEP_MENU_BUILDUP_CONFIRM:
-            YesNoMouse(take, 0x88, 0xDD, &WepMenu.board.cursor);
+            YesNoMouse(take, YesNoAt(0x88, 0xDD), &WepMenu.board.cursor);
             return true;
         case WEP_MENU_STATUS_BREAK_CONFIRM:
-            YesNoMouse(take, 0x88, 0xF3, &WepMenu.board.cursor);
+            YesNoMouse(take, YesNoAt(0x88, 0xF3), &WepMenu.board.cursor);
             return true;
         case WEP_MENU_ATTACH_WEAPON:
         case WEP_MENU_ATTACH_SOCKETS:

@@ -62,10 +62,17 @@ Control *GameScreen::Tree() {
     return m_top;
 }
 
-Vec2 GameScreen::PlaceOf(std::string_view path) {
+Rect2 GameScreen::PlaceOf(std::string_view path) {
     const Control *top = Tree();
     const Control *found = top != nullptr ? top->Find<Control>(path) : nullptr;
-    return found != nullptr ? Vec2{found->GetRect().x, found->GetRect().y} : Vec2{};
+    if (found != nullptr) {
+        return found->GetRect();
+    }
+    if (top != nullptr && !m_missing.contains(path)) {
+        m_missing.emplace(path);
+        platform::native_config::Report(m_id, std::format("the game asks where {} is, and nothing is called that", path));
+    }
+    return {};
 }
 
 bool GameScreen::Update() {

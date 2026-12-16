@@ -15,7 +15,10 @@
               { "type": "texture_rect", "name": "end", "region": [174, 28, 8, 4], "expand": true, "position": [0, 109], "size": [8, 4],
                 "bind": { "picture": "sheet", "position": "end" } }
           ] }
-        ] }
+        ] },
+      { "type": "control", "name": "up_area", "position": [226, 4], "size": [22, 18] },
+      { "type": "control", "name": "travel_area", "position": [226, 22], "size": [22, 112] },
+      { "type": "control", "name": "down_area", "position": [226, 134], "size": [22, 18] }
     ]
   }
 }

@@ -764,10 +764,13 @@ of the game behind most menus, which also fades some in and out (`game:frame_pic
 list and the Atla board still draw it their own way), and the menus' black fill (`game:screen_fill`).
 
 The item menu is one scene of all of these (`game:item_menu`): the menu's document places each part, in the order they're
-drawn, and a value shows it or not (`has_overflow`, `is_asking`, `has_cursor`). The game's code asks the scene where a part
-stands (`GameScreen::PlaceOf`) for what it works out from that, such as the rows of a scrolling board. Places the code
-still has of its own, which don't follow a part that's moved: where the cursor goes, what the mouse points at, the
-messages' text, where the member's model is cut, and where an icon flies to among the active items. What's still drawn by the game at steps in it: the
+drawn, and a value shows it or not (`has_overflow`, `is_asking`, `has_cursor`). The game's code keeps the pad: what a press does and which
+item is selected. Where things are, it asks the scene (`GameScreen::PlaceOf`): what it works out from a part's place, such as
+the rows of a scrolling board; what the cursor frames and the mouse points at, which the documents hold as plain controls
+beside the pieces (`cursor`, `cell_area`, `yes_cursor`); where a message's text starts and what the member's model is cut to
+(a `game_draw`'s own place); and the slot an icon flies to. So all of these follow a part that's moved. The member's model
+itself stands where the camera puts it, only cut to its place, and the arrows to where an item may go (`game:item_targets`)
+hold places of their own on the screen. What's still drawn by the game at steps in it: the
 member's model and name, the messages, the fade (a scene of its own, with the state its picture needs) and the debug
 build's item list.
 

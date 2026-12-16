@@ -19,7 +19,8 @@
       { "type": "texture_rect", "name": "weapons", "region": [52, 192, 69, 28], "expand": true, "position": [78, -75], "size": [69, 27],
         "bind": { "picture": "sheet", "visible": "weapons" } },
       { "type": "texture_rect", "name": "attachments", "region": [121, 192, 78, 28], "expand": true, "position": [138, -75], "size": [78, 27],
-        "bind": { "picture": "sheet", "visible": "attachments" } }
+        "bind": { "picture": "sheet", "visible": "attachments" } },
+      { "type": "control", "name": "area", "position": [14, -48], "size": [68, 48], "repeat": { "over": "areas", "max": 3, "step": [68, 0] } }
     ]
   }
 }

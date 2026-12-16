@@ -17,7 +17,8 @@
             "bind": { "visible": "has_icon" } },
           { "type": "sprite_number", "name": "count", "picture": "retail:perbrd", "digits": [144, 220, 12, 12], "position": [38, 30],
             "bind": { "visible": "stacked", "number": "count" } }
-        ] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [27, 28], "size": [42, 34], "repeat": { "over": "cursors", "max": 3, "step": [64, 0] } }
     ]
   }
 }

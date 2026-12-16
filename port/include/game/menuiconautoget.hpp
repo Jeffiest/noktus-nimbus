@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <string>
 
 #include "common.h"
@@ -50,9 +51,9 @@ public:
     int GetSpace();
 
     /**
-     * Advances the flying icons, puts what lands into the inventory, and reports activity.
+     * Advances the flying icons towards the active items' slots, puts what lands into the inventory, and reports activity.
      */
-    int IconAutoMove();
+    int IconAutoMove(const std::array<ui::node::Rect2, 3> &slots);
 
     /**
      * Starts one icon flying from a position to a slot.

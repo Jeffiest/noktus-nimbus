@@ -104,9 +104,10 @@ void SetItemMark(ui::node::ScreenValues &values, const std::string &under, int i
 
 /**
  * The values of a weapon's sockets (game:weapon_sockets) at `under` in a screen's: its holes and what's fitted in them, from x and y as the
- * weapon menu places them.
+ * weapon menu places them, for a part standing at `parent`.
  */
-void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha);
+void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha,
+                      const ui::node::Rect2 &parent = {});
 
 /** An item's icon over its shadow, and an attachment's number or a sphere's weapon over it (DrawIconParts), cut at top and bottom. */
 void AddIconParts(ui::node::Control &parent, int item_no, int x, int y, int top, int bottom, int alpha, int number);
@@ -160,9 +161,14 @@ void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x
 
 /**
  * The values of the item menu's panel of a party member (game:member_panel): their model, defence, HP, weapon, thirst and status, and the
- * party's tabs, at `under` in a screen's, for a panel at x and y on the screen. Steps the status badge's bob, so once a tick.
+ * party's tabs, at `under` in a screen's, for a panel and its parts at `places` on the screen. Steps the status badge's bob, so once a tick.
  */
-void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, int x, int y, int chara, int alpha);
+struct MemberPanelPlaces {
+    ui::node::Rect2 panel;
+    ui::node::Rect2 model; /**< What the member's model is cut to. */
+    ui::node::Rect2 name;  /**< Where the first member's name is centred, each next one's a tab further on. */
+};
+void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, const MemberPanelPlaces &places, int chara, int alpha);
 
 /** An attachment's number or a sphere's weapon over its icon (game:item_mark), cut at top and bottom. */
 void AddMenuAttachNumber(ui::node::Control &parent, int x, int y, int top, int bottom, int item_no, int value, int alpha);
@@ -250,7 +256,7 @@ void AddMesStayFrame(ui::node::Control &parent, int x, int y, int width, int hei
  * The values of what the party must throw away (game:overflow_slots), the page shown's, with the message asking for it. False with nothing
  * to throw away. Steps the slots' glow, so once a tick.
  */
-bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under);
+bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &text);
 
 /**
  * One of the game's screens from its scene document (ui::node::GameScreen), drawn now where retail drew it: on the trees' canvas where

@@ -11,7 +11,8 @@
           { "type": "scene", "name": "icon", "scene": "game:item_icon", "values": "icon", "position": [4, 6], "size": [32, 32],
             "bind": { "visible": "has_icon" } }
         ] },
-      { "type": "game_draw", "name": "message", "bind": { "draw": "message" } }
+      { "type": "game_draw", "name": "message", "position": [52, 338], "bind": { "draw": "message" } },
+      { "type": "control", "name": "cursor", "position": [305, 124], "size": [42, 34], "repeat": { "over": "cursors", "max": 3, "step": [0, 44] } }
     ]
   }
 }

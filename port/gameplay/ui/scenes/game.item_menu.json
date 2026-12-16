@@ -19,7 +19,7 @@
         "bind": { "visible": "has_board_arrows" } },
       { "type": "control", "name": "help", "position": [54, 372], "bind": { "visible": "has_help" }, "children": [
           { "type": "scene", "name": "window", "scene": "game:help_window", "values": "help" },
-          { "type": "game_draw", "name": "message", "bind": { "draw": "help.message" } }
+          { "type": "game_draw", "name": "message", "position": [20, 4], "bind": { "draw": "help.message" } }
         ] },
       { "type": "game_draw", "name": "debug_items", "bind": { "draw": "debug_items", "visible": "has_debug_items" } },
       { "type": "scene", "name": "targets", "scene": "game:item_targets", "values": "targets", "bind": { "visible": "has_targets" } },

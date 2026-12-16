@@ -7,6 +7,10 @@
 #include "menu_draw.hpp"
 #include "rect.hpp"
 
+namespace dc::ui::node {
+class GameScreen;
+}
+
 namespace dc::game {
 
 /**
@@ -680,6 +684,11 @@ int ItemMenuMainKey();
  * Draws the item page for whichever of its modes is open.
  */
 void ItemMenuModeDraw();
+
+/**
+ * The item menu's scene (game:item_menu), which says where its parts are.
+ */
+ui::node::GameScreen &ItemMenuScreen();
 
 /**
  * Moves the cursor across the item list and wraps it at the ends.

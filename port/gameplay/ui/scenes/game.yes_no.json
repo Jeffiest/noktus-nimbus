@@ -7,7 +7,9 @@
     "bind": { "position": "position", "alpha": "alpha" },
     "children": [
       { "type": "texture_rect", "name": "yes", "region": [0, 0, 96, 32], "expand": true, "position": [0, 0], "size": [96, 32], "bind": { "picture": "sheet" } },
-      { "type": "texture_rect", "name": "no", "region": [0, 32, 96, 32], "expand": true, "position": [0, 28], "size": [96, 32], "bind": { "picture": "sheet" } }
+      { "type": "texture_rect", "name": "no", "region": [0, 32, 96, 32], "expand": true, "position": [0, 28], "size": [96, 32], "bind": { "picture": "sheet" } },
+      { "type": "control", "name": "yes_cursor", "position": [-8, -8], "size": [96, 24] },
+      { "type": "control", "name": "no_cursor", "position": [-8, 20], "size": [96, 24] }
     ]
   }
 }

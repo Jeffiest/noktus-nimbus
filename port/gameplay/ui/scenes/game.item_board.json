@@ -11,7 +11,10 @@
       { "type": "scene", "name": "tabs", "scene": "game:board_tabs", "values": "tabs" },
       { "type": "scene", "name": "frame", "scene": "game:board_frame", "values": "frame" },
       { "type": "scene", "name": "scroll_bar", "scene": "game:board_scroll_bar", "values": "scroll_bar" },
-      { "type": "scene", "name": "count", "scene": "game:board_count", "values": "count" }
+      { "type": "scene", "name": "count", "scene": "game:board_count", "values": "count" },
+
+      { "type": "control", "name": "cell_cursor", "position": [11, 2], "size": [42, 34] },
+      { "type": "control", "name": "cell_area", "position": [15, 4], "size": [200, 160] }
     ]
   }
 }

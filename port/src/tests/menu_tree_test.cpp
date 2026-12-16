@@ -2027,7 +2027,7 @@ TEST(MenuTree, TheShippedMemberPanelDrawsWhatRetailDrew) {
         expected = std::move(before.ops);
 
         screen.Values().Set("position", Vec2{0x3A, 0xB4});
-        game::SetMemberPanel(screen.Values(), "", 0x3A, 0xB4, chara, alpha);
+        game::SetMemberPanel(screen.Values(), "", {.panel = {0x3A, 0xB4, 0xFC, 0x86}, .model = {}, .name = {}}, chara, alpha);
         const ScreenStep mark = [](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); };
         screen.Values().Set("model", mark);
         screen.Values().Set("name", mark);
@@ -2130,7 +2130,7 @@ TEST(MenuTree, TheShippedMemberPanelDrawsWhatRetailDrew) {
     status.equipped_weapon_slot[0] = -1;
     game::ItemMenuMode.board.weapon = {};
     game::ItemMenuMode.board.weapon.item_no = -1;
-    game::SetMemberPanel(screen.Values(), "", 0x3A, 0xB4, 0, 0x80);
+    game::SetMemberPanel(screen.Values(), "", {.panel = {0x3A, 0xB4, 0xFC, 0x86}, .model = {}, .name = {}}, 0, 0x80);
     screen.Values().Set("model", ScreenStep{});
     screen.Values().Set("name", ScreenStep{});
     RecordingCanvas empty;
@@ -2486,7 +2486,7 @@ TEST(MenuTree, TheShippedOverflowSlotsDrawWhatRetailDrew) {
             game::DrawMenuTree([](Control &parent) { game::RetailWindows::AddTrushItem(parent); });
         }
         RecordingCanvas after;
-        if (game::SetOverflowSlots(screen.Values(), "")) {
+        if (game::SetOverflowSlots(screen.Values(), "", {})) {
             screen.Values().Set("message", ScreenStep([](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); }));
             const game::ScopedTreeCanvas set(after);
             game::DrawGameScreen(screen);
@@ -2663,7 +2663,7 @@ TEST(MenuTree, TheShippedPowerUpQuestionStandsWhereRetailDrewIt) {
         SCOPED_TRACE(std::format("answer {}", answer));
         ScreenValues &values = screen.Values();
         values.Set("message", ScreenStep([](Canvas &canvas, const Color &) { canvas.DrawRectBox({1.0f, 2.0f, 3.0f, 4.0f}, {}); }));
-        game::SetWeaponSockets(values, "sockets.", 0x13C - (holes * 0x12 + 0xA), 0x5A, &weapon, 0x80);
+        game::SetWeaponSockets(values, "sockets.", 0x13C - (holes * 0x12 + 0xA), 0x5A, &weapon, 0x80, screen.PlaceOf("powerup_question/sockets"));
         game::SetYesNo(values, "answers.");
         game::SetCursorFrame(values, "frame.", 268.0f, static_cast<float>(answer * 0x1C + 0xE0 - 2), 0x60, 0x18, 0, &stay, 0x80);
         game::SetCursorHand(values, "hand.", 0xF2, answer * 0x1C + 0xE0, 0, 0x40);
@@ -2880,9 +2880,51 @@ TEST(MenuTree, TheShippedItemMenuPlacesItsPartsWhereRetailDrewThem) {
                                                                    {"question", {0, 0}},
                                                                    {"cursor", {0, 0}}}};
     for (const auto &[name, at] : kParts) {
-        EXPECT_EQ(screen.PlaceOf(std::string("item_menu/") + name), at) << name << ", before it's ever drawn";
+        const Rect2 place = screen.PlaceOf(std::string("item_menu/") + name);
+        EXPECT_EQ((Vec2{place.x, place.y}), at) << name << ", before it's ever drawn";
     }
-    EXPECT_EQ(screen.PlaceOf("item_menu/nothing"), Vec2{});
+    EXPECT_EQ(screen.PlaceOf("item_menu/nothing"), Rect2{});
+
+    // What the cursor frames, as retail's table of its places and the frame it drew from them had it, and where the mouse finds things.
+    const auto place = [&](const std::string &path) { return screen.PlaceOf("item_menu/" + path); };
+    const auto framed = [](float x, float y) { return Rect2{x + 0x17, y - 2, 0x2A, 0x22}; };
+    for (int i = 0; i < 3; i++) {
+        EXPECT_EQ(place(std::format("active_items/active_items/cursors/{}/cursor", i)), framed(static_cast<float>((i << 6) + 0x3E), 0x68)) << i;
+        EXPECT_EQ(place(std::format("overflow/overflow_slots/cursors/{}/cursor", i)), framed(0x11A, static_cast<float>(i * 0x2C + 0x7E))) << i;
+        EXPECT_EQ(place(std::format("board/item_board/tabs/board_tabs/areas/{}/area", i)), (Rect2{static_cast<float>(0x154 + 0xE + i * 0x44), 72, 0x44, 48})) << i;
+        // Where an icon flies to.
+        const Rect2 slot = place(std::format("active_items/active_items/slots/{}/slot", i));
+        EXPECT_EQ((Vec2{slot.x, slot.y}), (Vec2{static_cast<float>(92 + 64 * i), 105})) << i;
+    }
+    EXPECT_EQ(place("member/member_panel/weapon_cursor"), framed(0x2D, 0xBF));
+    EXPECT_EQ(place("member/member_panel/defense_cursor"), framed(0x59, 0xBF));
+    EXPECT_EQ(place("member/member_panel/member_cursor"), (Rect2{0xB2 + 0xE, 0xE2 - 0x26, 0x68, 0x68}));
+    EXPECT_EQ(place("trash_can/trash_can/cursor"), framed(0x216, 0x110));
+    EXPECT_EQ(place("trash_can/trash_can/area"), (Rect2{557, 270, 44, 34})) << "the mouse's, a little wider";
+    EXPECT_EQ(place("board/item_board/cell_cursor"), framed(0x148, 0x7C));
+    EXPECT_EQ(place("board/item_board/cell_area"), (Rect2{355, 124, 200, 160}));
+    EXPECT_EQ(place("board/item_board/scroll_bar/board_scroll_bar/up_area"), (Rect2{566, 124, 22, 18}));
+    EXPECT_EQ(place("board/item_board/scroll_bar/board_scroll_bar/travel_area"), (Rect2{566, 142, 22, 112}));
+    EXPECT_EQ(place("board/item_board/scroll_bar/board_scroll_bar/down_area"), (Rect2{566, 254, 22, 18}));
+    EXPECT_EQ(place("member_arrows"), (Rect2{50, 156, 258, 24}));
+    EXPECT_EQ(place("board_arrows"), (Rect2{326, 42, 256, 24}));
+    for (const int answer : {0, 1}) {
+        const std::string name = answer == 0 ? "yes" : "no";
+        const float       y = static_cast<float>(answer * 0x1C + 0xE0);
+        EXPECT_EQ(place("question/powerup_question/answers/yes_no/" + name + "_cursor"), (Rect2{268, y - 2, 0x60, 0x18})) << name;
+        EXPECT_EQ(place("question/powerup_question/answers/yes_no/" + name), (Rect2{0x114, static_cast<float>(0xE6 + answer * 0x1C), 0x60, 0x20})) << name;
+    }
+    // The messages' text, the member's name, and what their model is cut to, which retail gave in field rows.
+    const auto corner = [&](const std::string &path) {
+        const Rect2 at = place(path);
+        return Vec2{at.x, at.y};
+    };
+    EXPECT_EQ(corner("help/message"), (Vec2{0x4A, 0x178}));
+    EXPECT_EQ(corner("overflow/overflow_slots/message"), (Vec2{0x34, 0x152}));
+    EXPECT_EQ(corner("question/powerup_question/message"), (Vec2{0xE2, 0x92}));
+    EXPECT_EQ(corner("question/powerup_question/sockets"), (Vec2{0x13C, 0x5A}));
+    EXPECT_EQ(corner("member/member_panel/name"), (Vec2{0x3A + 0x5A, 0xB4 - 0x12}));
+    EXPECT_EQ(place("member/member_panel/member/model"), (Rect2{0x3A + 0x82, 0x5D * 2, 0x76, 0x3F * 2}));
 
     // As retail drew them, one over another; the icons flying to the active items, repeated, between the overflow's and the member's.
     Control *menu = screen.Tree()->Find<Control>("item_menu");
@@ -2898,7 +2940,8 @@ TEST(MenuTree, TheShippedItemMenuPlacesItsPartsWhereRetailDrewThem) {
     // A part moved by a value is found where that puts it, once the screen is kept to it.
     screen.Values().Set("held.position", Vec2{120.0f, 90.0f});
     ASSERT_TRUE(screen.Update());
-    EXPECT_EQ(screen.PlaceOf("item_menu/held_item/held_item"), (Vec2{120.0f, 90.0f}));
+    EXPECT_EQ(screen.PlaceOf("item_menu/held_item/held_item").x, 120.0f);
+    EXPECT_EQ(screen.PlaceOf("item_menu/held_item/held_item").y, 90.0f);
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

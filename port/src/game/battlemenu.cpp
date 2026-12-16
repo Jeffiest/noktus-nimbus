@@ -4585,7 +4585,7 @@ int ItemTrushKey(int *thrown, int *thrown_vol, int slot) {
 
 } // namespace
 
-bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under) {
+bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &text) {
     static const std::array<std::string, 3> kSlots = {"slots.0.", "slots.1.", "slots.2."};
 
     int items[7] = {};
@@ -4618,7 +4618,7 @@ bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under) 
     }
 
     // The message stays the game's window until message windows are on the framework.
-    values.Set(under + "message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+    values.Set(under + "message", ui::node::ScreenStep([text](ui::node::Canvas &, const ui::node::Color &) {
                    MenuTextureReload(AtoraNameMes.tex_block);
 
                    if (AtoraNameMes.mes_made != 0xBB) {
@@ -4627,7 +4627,7 @@ bool SetOverflowSlots(ui::node::ScreenValues &values, const std::string &under) 
 
                    AtoraNameMes.stay_frame = true;
                    AtoraNameMes.edge_alpha = 0x80;
-                   DrawMenuClsMes(&AtoraNameMes, 0x34, 0x152);
+                   DrawMenuClsMes(&AtoraNameMes, static_cast<int>(text.x), static_cast<int>(text.y));
                }));
     return true;
 }
@@ -4757,6 +4757,12 @@ void Btl_InitItemMode(int mode, int chara) {
 
         if (ItemMenuMode.board.page == BOARD_PAGE_WEAPON) {
             ItemMenuMode.board.cursor = WhoIsWeaponEquip(thrown[3]) * 10;
+
+            // That's a cell of the board. Retail left the cursor on the active items where it was there last, reading past their three slots.
+            if (ItemMenuMode.mode == ITEM_MENU_QUICK_SLOTS) {
+                ItemMenuMode.mode = ITEM_MENU_BOARD;
+            }
+
             ItemMenuMode.board.top_row = ItemMenuMode.board.cursor / 5;
 
             ItemMenuMode.board.top_row = std::max(ItemMenuMode.board.top_row, 0);
@@ -5821,14 +5827,16 @@ int ItemMenuMainKey() {
                                     } else {
                                         int found = 0;
 
+                                        const ui::node::Rect2 board_place = ItemMenuScreen().PlaceOf("item_menu/board");
+
                                         for (int i = 0; i < MenuItemPackPt->num; i++) {
                                             int want = *slot_item;
 
                                             if ((want < ITEM_DUNGEON_START || want == items[i]) && (want >= ITEM_DUNGEON_START || held == items[i])) {
                                                 int y = static_cast<int>(ItemMenuMode.board.y + static_cast<float>(i / 5 * 0x28));
 
-                                                if (y >= 0x78 && y < 0x119) {
-                                                    int x = i % 5 * 0x28 + 0x168;
+                                                if (y >= board_place.y && y < board_place.y + 0xA1) {
+                                                    int x = i % 5 * 0x28 + static_cast<int>(board_place.x) + 0x14;
                                                     int vol = MenuItemPackPt->item_vol[cursor];
 
                                                     if (want < 0) {
@@ -5937,8 +5945,10 @@ int ItemMenuMainKey() {
 
                                     int y = static_cast<int>(ItemMenuMode.board.y + static_cast<float>(pos / 5 * 0x28));
 
-                                    if (y >= 0x78 && y < 0x119) {
-                                        IconAutoGet.IconMoveTarSet(space, target, item_no, vol, static_cast<float>(pos % 5 * 0x28 + 0x176), static_cast<float>(y));
+                                    const ui::node::Rect2 board_place = ItemMenuScreen().PlaceOf("item_menu/board");
+
+                                    if (y >= board_place.y && y < board_place.y + 0xA1) {
+                                        IconAutoGet.IconMoveTarSet(space, target, item_no, vol, static_cast<float>(pos % 5 * 0x28) + board_place.x + 0x22, static_cast<float>(y));
                                     } else {
                                         MenuItemPackPt->quick_item_qty[target]++;
                                     }
@@ -6276,20 +6286,58 @@ int ItemMenuMainKey() {
     return 1;
 }
 
+ui::node::GameScreen &ItemMenuScreen() {
+    static ui::node::GameScreen screen("game:item_menu");
+    return screen;
+}
+
 namespace {
 
+// Where the item menu's cursor frames what it's on, from the menu's scene.
+ui::node::Rect2 ItemMenuCursorPlace() {
+    ui::node::GameScreen &screen = ItemMenuScreen();
+    const PERSONAL_BOARD &board = ItemMenuMode.board;
+    const int             slot = std::clamp(board.cursor, 0, 2);
+
+    switch (ItemMenuMode.mode) {
+        case ITEM_MENU_QUICK_SLOTS:
+            return screen.PlaceOf(std::format("item_menu/active_items/active_items/cursors/{}/cursor", slot));
+        case ITEM_MENU_CHARA:
+            return screen.PlaceOf("item_menu/member/member_panel/member_cursor");
+        case ITEM_MENU_WEAPON:
+            return screen.PlaceOf("item_menu/member/member_panel/weapon_cursor");
+        case ITEM_MENU_DEFENSE:
+            return screen.PlaceOf("item_menu/member/member_panel/defense_cursor");
+        case ITEM_MENU_TRUSH:
+            return screen.PlaceOf(std::format("item_menu/overflow/overflow_slots/cursors/{}/cursor", slot));
+        default:
+            break;
+    }
+
+    if (board.cursor_area == PERSONAL_BOARD_AREA_TRASH) {
+        return screen.PlaceOf("item_menu/trash_can/trash_can/cursor");
+    }
+
+    // The first cell's, and as many cells on as the cursor is from the top row's first, five to a row and four rows to the board.
+    ui::node::Rect2       place = screen.PlaceOf("item_menu/board/item_board/cell_cursor");
+    const ui::node::Rect2 cells = screen.PlaceOf("item_menu/board/item_board/cell_area");
+    place.x += static_cast<float>(board.cursor % 5) * (cells.w / 5.0f);
+    place.y += static_cast<float>((board.cursor - board.top_row * 5) / 5) * (cells.h / 4.0f);
+    return place;
+}
+
 // The window at the bottom left and the game's message in it, as high and wide as the language needs, from where the menu's scene puts it.
-void SetItemMenuHelp(ui::node::ScreenValues &values, const std::string &under) {
+void SetItemMenuHelp(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &text) {
     constexpr float widths[7] = {11.4f, 12.7f, 12.7f, 12.9f, 12.7f, 12.7f, 12.7f};
     constexpr s8    shift[7] = {0, 0, 0, 0, 0, -16, -16};
     constexpr float heights[7] = {1.2f, 1.2f, 1.2f, 1.2f, 1.2f, 2.4f, 2.4f};
 
     SetHelpWindow(values, under, 0, shift[BtlMenuNowLang], widths[BtlMenuNowLang], heights[BtlMenuNowLang], 0x80);
-    values.Set(under + "message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+    values.Set(under + "message", ui::node::ScreenStep([text](ui::node::Canvas &, const ui::node::Color &) {
                    MenuTextureReload(AtoraNameMes.tex_block);
                    AtoraNameMes.stay_frame = false;
-                   AtoraNameMes.text_x = 0x4A;
-                   AtoraNameMes.text_y = 0x178;
+                   AtoraNameMes.text_x = static_cast<int>(text.x);
+                   AtoraNameMes.text_y = static_cast<int>(text.y);
                    AtoraNameMes.edge_alpha = 0x80;
                    AtoraNameMes.Step();
                    AtoraNameMes.DrawMesWin();
@@ -6299,6 +6347,7 @@ void SetItemMenuHelp(ui::node::ScreenValues &values, const std::string &under) {
 // The question before Powerup Powder is used on a weapon (game:powerup_question), its message made where it isn't. False where what's asked of
 // isn't a weapon the menu shows it for.
 bool SetPowerupQuestion(ui::node::ScreenValues &values, const std::string &under) {
+    const auto place = [](std::string_view path) { return ItemMenuScreen().PlaceOf(std::format("item_menu/question/powerup_question/{}", path)); };
     WEAPON_HAVE *weapon = ItemMenuMode.target_weapon;
     int          filled = 0;
     int          holes = GetWeaponHoleNum(weapon->item_no);
@@ -6328,29 +6377,32 @@ bool SetPowerupQuestion(ui::node::ScreenValues &values, const std::string &under
         return false;
     }
 
-    values.Set(under + "message", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+    values.Set(under + "message", ui::node::ScreenStep([text = place("message")](ui::node::Canvas &, const ui::node::Color &) {
                    CommonMenuMes1.stay_frame = true;
                    MenuTextureReload(CommonMenuMes1.tex_block);
                    CommonMenuMes1.auto_pos = MES_POS_AUTO;
-                   CommonMenuMes1.text_x = 0xE2;
-                   CommonMenuMes1.text_y = 0x92;
+                   CommonMenuMes1.text_x = static_cast<int>(text.x);
+                   CommonMenuMes1.text_y = static_cast<int>(text.y);
                    CommonMenuMes1.Step();
                    CommonMenuMes1.DrawMesWin();
                    setbilinear(0);
                }));
-    SetWeaponSockets(values, under + "sockets.", 0x13C - (holes * 0x12 + 0xA), 0x5A, weapon, 0x80);
+    // The sockets about their place's middle, half a hole's width of 36 to each side of it.
+    const ui::node::Rect2 sockets = place("sockets");
+    SetWeaponSockets(values, under + "sockets.", static_cast<int>(sockets.x) - (holes * 0x12 + 0xA), static_cast<int>(sockets.y), weapon, 0x80, sockets);
     SetYesNo(values, under + "answers.");
-    const int yes_y = ItemMenuMode.confirm * 0x1C + 0xE0;
-    SetCursorFrame(values, under + "frame.", 268.0f, static_cast<float>(yes_y - 2), 0x60, 0x18, 0, StayTex, 0x80);
-    SetCursorHand(values, under + "hand.", 0xF2, yes_y, 0, 0x40);
+    // The frame about the answer chosen, the hand pointing at it.
+    const ui::node::Rect2 answer = place(ItemMenuMode.confirm == 0 ? "answers/yes_no/yes_cursor" : "answers/yes_no/no_cursor");
+    SetCursorFrame(values, under + "frame.", answer.x, answer.y, static_cast<int>(answer.w), static_cast<int>(answer.h), 0, StayTex, 0x80);
+    SetCursorHand(values, under + "hand.", static_cast<int>(answer.x) - 0x1A, static_cast<int>(answer.y) + 2, 0, 0x40);
     return true;
 }
 
 } // namespace
 
 void ItemMenuModeDraw() {
-    static ui::node::GameScreen screen("game:item_menu");
-    ui::node::ScreenValues     &values = screen.Values();
+    ui::node::GameScreen   &screen = ItemMenuScreen();
+    ui::node::ScreenValues &values = screen.Values();
 
     BtlMenuTexBlockEnter();
     CharaStatus = TexManager.GetTexture("status", -1);
@@ -6362,19 +6414,26 @@ void ItemMenuModeDraw() {
         DngActiveItemTextureCopy();
     }
 
-    const ui::node::Vec2 board_at = screen.PlaceOf("item_menu/board");
+    const ui::node::Rect2 board_at = screen.PlaceOf("item_menu/board");
     SetPersonalBoard(values, "board.", static_cast<int>(board_at.x), static_cast<int>(board_at.y), ItemMenuMode.board.page, 0x80);
     SetCommonTrush(values, "trash.");
     SetCommonMoneyBoard(values, "money.", static_cast<CUserStatus *>(BtlMenuStatusPt)->money);
-    values.Set("has_overflow", SetOverflowSlots(values, "overflow."));
-    IconAutoGet.IconAutoMove();
+    values.Set("has_overflow", SetOverflowSlots(values, "overflow.", screen.PlaceOf("item_menu/overflow/overflow_slots/message")));
+    // An icon flies to its slot's picture.
+    std::array<ui::node::Rect2, 3> slots;
+    for (std::size_t i = 0; i < slots.size(); i++) {
+        slots[i] = screen.PlaceOf(std::format("item_menu/active_items/active_items/slots/{}/slot", i));
+    }
+    IconAutoGet.IconAutoMove(slots);
     IconAutoGet.SetIcons(values, "flying");
 
     const bool has_member = CharaStatus != nullptr;
     values.Set("has_member", has_member);
     if (has_member) {
-        const ui::node::Vec2 at = screen.PlaceOf("item_menu/member");
-        SetMemberPanel(values, "member.", static_cast<int>(at.x), static_cast<int>(at.y), ItemMenuMode.chara, 0x80);
+        SetMemberPanel(values, "member.",
+                       {screen.PlaceOf("item_menu/member"), screen.PlaceOf("item_menu/member/member_panel/member/model"),
+                        screen.PlaceOf("item_menu/member/member_panel/name")},
+                       ItemMenuMode.chara, 0x80);
     }
 
     const bool on_board = ItemMenuMode.mode == ITEM_MENU_BOARD || ItemMenuMode.mode == ITEM_MENU_TRUSH;
@@ -6386,7 +6445,7 @@ void ItemMenuModeDraw() {
     const bool has_help = ItemMenuMode.overflow == 0;
     values.Set("has_help", has_help);
     if (has_help) {
-        SetItemMenuHelp(values, "help.");
+        SetItemMenuHelp(values, "help.", screen.PlaceOf("item_menu/help/message"));
     }
 
     values.Set("has_debug_items", ItemMenuMode.state == ITEM_MENU_STATE_DEBUG_ITEMS);
@@ -6395,54 +6454,20 @@ void ItemMenuModeDraw() {
                    DebugItemGetDraw();
                }));
 
-    s16 cursor_pos[7][2] = {
-        {0,     0x68},
-        {0xB2,  0xE2},
-        {0x2D,  0xBF},
-        {0x59,  0xBF},
-        {0,     0   },
-        {0x11A, 0   },
-        {0,     0   }
-    };
-    cursor_pos[0][0] = (ItemMenuMode.board.cursor << 6) + 0x3E;
-    cursor_pos[5][1] = ItemMenuMode.board.cursor * 0x2C + 0x7E;
-    int             x = cursor_pos[ItemMenuMode.mode][0];
-    int             y = cursor_pos[ItemMenuMode.mode][1];
-    PERSONAL_BOARD *board = &ItemMenuMode.board;
+    PERSONAL_BOARD       *board = &ItemMenuMode.board;
+    const ui::node::Rect2 cursor_at = ItemMenuCursorPlace();
+    const int             frame_x = static_cast<int>(cursor_at.x);
+    const int             frame_y = static_cast<int>(cursor_at.y);
+    const int             frame_w = static_cast<int>(cursor_at.w);
+    const int             frame_h = static_cast<int>(cursor_at.h);
 
-    switch (ItemMenuMode.mode) {
-        case ITEM_MENU_BOARD:
-            switch (board->cursor_area) {
-                case PERSONAL_BOARD_AREA_CELLS: {
-                    int cursor = board->cursor;
-                    x = cursor % 5 * 0x28 + 0x148;
-                    cursor -= board->top_row * 5;
-                    y = cursor / 5 * 0x28 + 0x7C;
-                    break;
-                }
-                case PERSONAL_BOARD_AREA_TRASH:
-                    x = 0x216;
-                    y = 0x110;
-                    break;
-                default:
-                    break;
-            }
-
-            break;
-        default:
-            break;
-    }
-
-    int frame_w = 0x2A;
-    int frame_h = 0x22;
-    int frame_x = x + 0x17;
-    int frame_y = y - 2;
+    // The hand points at the frame from its left, at the member's from inside it.
+    int x = frame_x - 0x17;
+    int y = frame_y + 2;
 
     if (ItemMenuMode.mode == ITEM_MENU_CHARA) {
-        frame_h = 0x68;
-        frame_w = frame_h;
-        frame_x = x + 0xE;
-        frame_y = y - 0x26;
+        x = frame_x - 0xE;
+        y = frame_y + 0x26;
     }
 
     int vibe = 0;
@@ -6799,7 +6824,7 @@ void SetNowAndMax(ui::node::ScreenValues &values, const std::string &under, int 
 }
 
 // The member's name on their tab, the game's message until message windows are on the framework.
-void DrawMemberName(int x, int y, int chara, int alpha) {
+void DrawMemberName(const ui::node::Rect2 &at, int chara, int alpha) {
     MenuTextureReload(CommonMenuMes3.tex_block);
     int mes_no = chara + 0xC2;
 
@@ -6813,7 +6838,7 @@ void DrawMemberName(int x, int y, int chara, int alpha) {
     s8  char_width[7] = {8, 6, 6, 6, 6, 6, 6};
     s8  name_offset[7] = {0, 6, 6, 6, 6, 6, 6};
     int lang = BtlMenuNowLang;
-    DrawMenuClsMes(&CommonMenuMes3, x + 0x5A + chara * 0xC - name_length * char_width[lang] + name_offset[lang], y - 0x12);
+    DrawMenuClsMes(&CommonMenuMes3, static_cast<int>(at.x) + chara * 0xC - name_length * char_width[lang] + name_offset[lang], static_cast<int>(at.y));
 }
 
 // How many pixels of the HP gauge are full.
@@ -6827,7 +6852,7 @@ double GaugeFill(float fill) { return fill > 0.0f ? static_cast<double>(static_c
 
 } // namespace
 
-void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, int x, int y, int chara, int alpha) {
+void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, const MemberPanelPlaces &places, int chara, int alpha) {
     static const std::array<std::string, 6>  kMembers = {"0", "1", "2", "3", "4", "5"};
     static const std::array<std::string, 12> kRow = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11"};
 
@@ -6838,17 +6863,19 @@ void SetMemberPanel(ui::node::ScreenValues &values, const std::string &under, in
     values.Set(under + "defense", static_cast<double>(status.defense[chara]));
 
     values.Set(under + "has_model", MenuExTextureReadFlag == MENU_EX_TEX_READY && chara < party_size);
-    values.Set(under + "model", ui::node::ScreenStep([x, alpha](ui::node::Canvas &, const ui::node::Color &) {
+    values.Set(under + "model", ui::node::ScreenStep([model = places.model, alpha](ui::node::Canvas &, const ui::node::Color &) {
                    MenuTextureReload(MenuExtendReadBlock);
-                   MGSetWindowRect(CRect_i_(x + 0x82, 0x5D, 0x76, 0x3F));
+                   // Cut to its place, y and height in field rows, two of the screen's.
+                   MGSetWindowRect(CRect_i_(static_cast<int>(model.x), static_cast<int>(model.y) / 2, static_cast<int>(model.w), static_cast<int>(model.h) / 2));
                    MenuPolygonDraw(alpha, MenuCharaPolyDraw);
                    MGSetWindowRect();
                }));
-    values.Set(under + "name", ui::node::ScreenStep([x, y, chara, alpha](ui::node::Canvas &, const ui::node::Color &) { DrawMemberName(x, y, chara, alpha); }));
+    values.Set(under + "name", ui::node::ScreenStep([name = places.name, chara, alpha](ui::node::Canvas &, const ui::node::Color &) { DrawMemberName(name, chara, alpha); }));
 
-    const StatusBadge badge = NextStatusBadge(y + 0x14, chara, 0);
+    const int         badge_y = static_cast<int>(places.panel.y) + 0x14;
+    const StatusBadge badge = NextStatusBadge(badge_y, chara, 0);
     SetStatusBadge(values, under + "status.", badge.icon);
-    values.Set(under + "status.position", ui::node::Vec2{0.0f, static_cast<float>(badge.y - (y + 0x14))});
+    values.Set(under + "status.position", ui::node::Vec2{0.0f, static_cast<float>(badge.y - badge_y)});
 
     const int hp = status.hp[chara];
     const int max_hp = std::max<int>(status.max_hp[chara], 1);
@@ -8323,10 +8350,11 @@ void AddStatusNumberNowAndMax(ui::node::Control &parent, int now, int max, int x
     });
 }
 
-void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha) {
+void SetWeaponSockets(ui::node::ScreenValues &values, const std::string &under, int x, int y, WEAPON_HAVE *weapon, int alpha,
+                      const ui::node::Rect2 &parent) {
     static const std::array<std::string, 6> kSockets = {"0.", "1.", "2.", "3.", "4.", "5."};
 
-    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x + 10), static_cast<float>(y)});
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x + 10) - parent.x, static_cast<float>(y) - parent.y});
 
     // The holes are left out past the screen's sides, where the weapon menu slides a weapon; what's in them isn't.
     const WEAPON_DATA *data = weapon != nullptr ? GetWeaponData(weapon->item_no) : nullptr;

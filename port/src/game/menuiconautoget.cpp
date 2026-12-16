@@ -1,6 +1,7 @@
 #include "menuiconautoget.hpp"
 
 #include <array>
+#include <cmath>
 #include <cstring>
 #include <format>
 #include <iterator>
@@ -58,9 +59,7 @@ int CMenuIconAutoGet::GetSpace() {
     return -1;
 }
 
-int CMenuIconAutoGet::IconAutoMove() {
-    constexpr std::array<int, 3> destination_x = {92, 156, 220};
-
+int CMenuIconAutoGet::IconAutoMove(const std::array<ui::node::Rect2, 3> &slots) {
     int             moving = 0;
     CDngStatusData *dungeon_status = SaveData->GetDngStatus();
     ITEM_PACK      &pack = dungeon_status->item_pack;
@@ -68,10 +67,11 @@ int CMenuIconAutoGet::IconAutoMove() {
     for (MENU_AUTO_GET_ICON &entry : icon) {
         if (entry.item > 0) {
             moving = 1;
-            entry.x += (destination_x[entry.slot] - entry.x) / 4.0f;
-            entry.y += (105.0f - entry.y) / 4.0f;
+            const ui::node::Rect2 &goal = slots[entry.slot];
+            entry.x += (goal.x - entry.x) / 4.0f;
+            entry.y += (goal.y - entry.y) / 4.0f;
 
-            if (entry.x - destination_x[entry.slot] < 4.0f) {
+            if (std::abs(entry.x - goal.x) < 4.0f) {
                 int slot = entry.slot;
 
                 if (pack.quick_item_slot[slot] <= 0) {

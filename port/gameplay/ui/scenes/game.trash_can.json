@@ -8,7 +8,9 @@
     "children": [
       { "type": "texture_rect", "name": "can", "picture": "retail:perbrd", "region": [400, 144, 48, 48], "frame_step": [48, 0],
         "expand": true, "position": [0, 1], "size": [48, 47],
-        "bind": { "frame": "frame" } }
+        "bind": { "frame": "frame" } },
+      { "type": "control", "name": "cursor", "position": [-5, 2], "size": [42, 34] },
+      { "type": "control", "name": "area", "position": [-5, 2], "size": [44, 34] }
     ]
   }
 }

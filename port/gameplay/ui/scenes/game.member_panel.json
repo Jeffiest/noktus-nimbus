@@ -12,7 +12,7 @@
         "bind": { "number": "defense" } },
 
       { "type": "control", "name": "member", "position": [0, 0], "bind": { "visible": "has_model" }, "children": [
-          { "type": "game_draw", "name": "model", "bind": { "draw": "model" } },
+          { "type": "game_draw", "name": "model", "position": [130, 6], "size": [118, 126], "bind": { "draw": "model" } },
           { "type": "texture_rect", "name": "feet", "picture": "retail:status", "region": [126, 190, 126, 24], "expand": true,
             "position": [126, 111], "size": [126, 23], "shade": { "top": [255, 255, 255, 0], "bottom": [255, 255, 255] } }
         ] },
@@ -78,7 +78,11 @@
           { "type": "sprite_number", "name": "attack", "picture": "retail:status", "digits": [256, 96, 12, 14], "overlap": 1, "position": [32, 20],
             "bind": { "number": "weapon.attack" } }
         ] },
-      { "type": "game_draw", "name": "name", "bind": { "draw": "name" } }
+      { "type": "game_draw", "name": "name", "position": [90, -18], "bind": { "draw": "name" } },
+
+      { "type": "control", "name": "weapon_cursor", "position": [10, 9], "size": [42, 34] },
+      { "type": "control", "name": "defense_cursor", "position": [54, 9], "size": [42, 34] },
+      { "type": "control", "name": "member_cursor", "position": [134, 8], "size": [104, 104] }
     ]
   }
 }

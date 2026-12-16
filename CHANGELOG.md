@@ -90,6 +90,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
   says Pack Off. A pack the game newly ships turned on is now turned on the same way, below your own packs, and one you then turn off
   in the Mods page stays off.
 - Windows: the game started from the launcher opens in front, taking the keyboard and controllers, rather than behind until clicked.
+- Opening the menu with too many weapons, after leaving it last on the active items, no longer starts with the cursor off their slots: it
+  starts on the weapons' board.
 
 ## 1.0.0-rc.5 (2026-12-09)
 
