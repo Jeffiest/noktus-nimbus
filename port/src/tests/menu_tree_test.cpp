@@ -42,6 +42,7 @@
 #include "item/host.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
+#include "ui/framework/widgets.hpp"
 #include "ui/menu_pointer.hpp"
 #include "ui/node/retail.hpp"
 #include "ui/node/scene_document.hpp"
@@ -5474,6 +5475,186 @@ TEST(MenuTree, TheShippedShopsPlaceTheirPartsWhereRetailDrewThem) {
     EXPECT_EQ(names(storage, "storage"), (std::vector<std::string>{"behind", "storage", "person", "help_text", "stock_caption", "own_caption"}));
     EXPECT_EQ(names(storage, "storage/storage"), (std::vector<std::string>{"own", "trash", "money", "stock", "stock_arrows", "own_arrows", "cursor", "heading",
                                                                            "moving", "put_prompt", "take_prompt", "help"}));
+}
+
+// The fishing exchange and records as shipped, their lists at a place of each, against the calls retail's boards were drawn with; and what the hand
+// points at and the mouse finds where the code had them.
+TEST(MenuTree, TheShippedFishingListsDrawWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.help_window.json", "game.cursor_hand.json", "game.fish_exchange.json",
+                             "game.fish_records.json"}) {
+        ReadShipped(name);
+    }
+    struct Globals {
+        std::array<game::CTexture, 2>          textures = {game::TexManager.textures[3], game::TexManager.textures[4]};
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        ~Globals() {
+            std::copy(textures.begin(), textures.end(), &game::TexManager.textures[3]);
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    for (const auto &[index, name] : {std::pair{3, "fishbrd"}, std::pair{4, "fprecbrd"}}) {
+        game::TexManager.textures[index] = {};
+        game::TexManager.textures[index].block = -1;
+        std::strcpy(game::TexManager.textures[index].name, name);
+    }
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 5);
+    const auto same = [](auto &&was, GameScreen &now, game::CTexture *sheet, const char *name) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            was();
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            game::DrawGameScreen(now);
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}", i));
+            EXPECT_EQ(before.ops[i].picture, GamePicture(sheet).id);
+            EXPECT_EQ(after.ops[i].picture, MenuPicture(name).id);
+            EXPECT_EQ(after.ops[i].kind, before.ops[i].kind);
+            EXPECT_EQ(after.ops[i].rect, before.ops[i].rect);
+            EXPECT_EQ(after.ops[i].source, before.ops[i].source);
+            EXPECT_EQ(after.ops[i].color, before.ops[i].color);
+        }
+    };
+    constexpr int x = 0x9C;
+    constexpr int y = 0x6A;
+    constexpr int alpha = 0x41;
+    // The bar of either, its thumb at `thumb` and as long as `length`, as the screens' code sets it.
+    const auto set_bar = [](ScreenValues &values, int thumb, float length) {
+        values.Set("is_ready", true);
+        values.Set("alpha", static_cast<double>(game::MenuAlpha(alpha)));
+        values.Set("rows", 5.0);
+        values.Set("bar.position", Vec2{324.0f, static_cast<float>(thumb)});
+        values.Set("bar.middle", Rect2{0.0f, 4.0f, 8.0f, static_cast<float>(static_cast<int>(length))});
+        values.Set("bar.bottom", Vec2{0.0f, static_cast<float>(static_cast<int>(4.0f + length))});
+    };
+
+    game::CTexture *const       prizes = &game::TexManager.textures[3];
+    GameScreen                  exchange("game:fish_exchange");
+    constexpr std::array<int, 5> kPrices = {5, 15, 100, 1400, 2};
+    for (int top = 0; top < 24; top++) {
+        SCOPED_TRACE(top);
+        const float rows = 28.0f;
+        set_bar(exchange.Values(), static_cast<int>(40.0f + static_cast<float>(top) * (126.0f / rows)), 630.0f / rows - 8.0f);
+        for (int i = 0; i < 5; i++) {
+            exchange.Values().Set(std::format("rows.{}.has_icon", i), false);
+            exchange.Values().Set(std::format("rows.{}.price", i), static_cast<double>(kPrices[static_cast<std::size_t>(i)]));
+        }
+        exchange.Values().Set("is_asking", true);
+        exchange.Values().Set("has_hand", false);
+        // The help window, drawn on its own elsewhere, left out.
+        exchange.Values().Set("help.alpha", 0.0);
+        same(
+            [&] {
+                ui::Picture::Draw(prizes, ui::Rect(0x50, 0x32, 0xF0, 0x28), ui::Rect(0, 0xD0, 0xF0, 0x28), alpha);
+                ui::Picture::Draw(prizes, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
+                ui::Picture::DrawColumn(prizes, x + 0x144, static_cast<int>(static_cast<float>(y + 0x28) + static_cast<float>(top) * (126.0f / rows)), 630.0f / rows - 8.0f,
+                                        ui::Rect(0xF0, 0xD0, 8, 4), alpha);
+                for (int i = 0; i < 5; i++) {
+                    const int pos_y = y + 0x14 + i * 0x22;
+                    ui::Picture::Draw(prizes, ui::Rect(x + 0x16 + 0x104, pos_y + 8, 0x20, 0x14), ui::Rect(0x1E0, 0xEC, 0x20, 0x14), alpha);
+                    ui::PictureNumber::Draw(kPrices[static_cast<std::size_t>(i)], x + 0x16 + 0x106, pos_y + 6, prizes, ui::Rect(0x140, 0xEA, 0x10, 0x16), 1, alpha);
+                }
+                ui::Picture::Draw(prizes, ui::Rect(0x110, 0x102, 0x60, 0x1F), ui::Rect(0x1A0, 0, 0x60, 0x20), 0x80);
+                ui::Picture::Draw(prizes, ui::Rect(0x110, 0x122, 0x60, 0x1F), ui::Rect(0x1A0, 0x20, 0x60, 0x20), 0x80);
+            },
+            exchange, prizes, "fishbrd");
+    }
+
+    game::CTexture *const ranks = &game::TexManager.textures[4];
+    GameScreen            records("game:fish_records");
+    for (const int top : {0, 7, 15}) {
+        for (int cursor = top; cursor < top + 5; cursor++) {
+            SCOPED_TRACE(std::format("top {} cursor {}", top, cursor));
+            set_bar(records.Values(), static_cast<int>(42.0f + 6.3f * static_cast<float>(top)), 23.5f);
+            records.Values().Set("has_garayan", cursor % 2 == 1);
+            for (int i = 0; i < 5; i++) {
+                const std::string row = std::format("rows.{}.", i);
+                const int         rank = top + i;
+                records.Values().Set(row + "chosen", rank == cursor ? 1.0 : 0.0);
+                records.Values().Set(row + "medal", rank == 0 ? 0.0 : rank == cursor ? 2.0 : 1.0);
+                records.Values().Set(row + "rank", static_cast<double>(rank + 1));
+                records.Values().Set(row + "rank_shift", Vec2{rank >= 9 ? 7.0f : 0.0f, 0.0f});
+                records.Values().Set(row + "has_size", rank % 3 != 2);
+                records.Values().Set(row + "size", static_cast<double>(133 - rank * 5));
+            }
+            records.Values().Set("hand.position", Vec2{-1000, -1000});
+            records.Tree()->Find<Control>("fish_records/hand")->modulate.a = 0.0f; // The hand, drawn on its own elsewhere, left out.
+            same(
+                [&] {
+                    ui::Picture::Draw(ranks, ui::Rect(0x50, 0x32, 0x10C, 0x28), ui::Rect(0, 0xD0, 0x10C, 0x28), alpha);
+                    ui::Picture::Draw(ranks, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
+                    int      pos_x = x + 0x10;
+                    ui::Rect head(0x160, 0x1A, 0x44, 0x1C);
+                    int      widths[3] = {0x54, 0x5A, 0};
+                    for (int i = 0; i <= 2; i++, head.y += head.h) {
+                        if (i == 2) {
+                            head.w = 0x74;
+                        }
+                        ui::Picture::Draw(ranks, ui::Rect(pos_x, y - 0xE, head.w, head.h - 1), head, alpha);
+                        pos_x += widths[i];
+                    }
+                    ui::Picture::DrawColumn(ranks, x + 0x144, static_cast<int>(static_cast<float>(y + 0x2A) + 6.3f * static_cast<float>(top)), 23.5f,
+                                            ui::Rect(0x110, 0xD0, 8, 4), alpha);
+                    pos_x = x + 0x12;
+                    int pos_y = y + 6;
+                    for (int i = 0; i < 5; i++, pos_y += 0x22) {
+                        const int rank_no = top + i;
+                        ui::Rect  digits(0x158, 0xDC, 0xE, 0x12);
+                        if (rank_no == cursor) {
+                            digits.y += digits.h;
+                        }
+                        ui::Rect  medal(0x160, 0, 0x20, 0x1B);
+                        const int medal_x = pos_x + 0x10;
+                        if (rank_no != 0) {
+                            medal.x += 0x20;
+                            if (rank_no == cursor) {
+                                medal.x += 0x20;
+                            }
+                        }
+                        ui::Picture::Draw(ranks, ui::Rect(medal_x, pos_y + 0x14, medal.w, medal.h - 1), medal, alpha);
+                        int number_x = medal_x + 0x14;
+                        if (rank_no + 1 >= 10) {
+                            number_x += digits.w >> 1;
+                        }
+                        ui::PictureNumber::Draw(rank_no + 1, number_x, pos_y + 0x18, ranks, digits, 1, alpha);
+                        if (rank_no % 3 != 2) {
+                            ui::PictureNumber::Draw(133 - rank_no * 5, pos_x + 0xFE, pos_y + 0x18, ranks, digits, 1, alpha);
+                            ui::Picture::Draw(ranks, ui::Rect(pos_x + 0xFE, pos_y + 0x16, digits.w * 2, digits.h),
+                                              ui::Rect(digits.x + digits.w * 10, digits.y, digits.w * 2, digits.h), alpha);
+                        }
+                    }
+                    if (cursor % 2 == 1) {
+                        ui::Picture::Draw(ranks, ui::Rect(x + 0x134, y + 0xB6, 0x28, 0x28), ui::Rect(0x1D8, 0xB4, 0x28, 0x28), alpha);
+                    }
+                },
+                records, ranks, "fprecbrd");
+        }
+    }
+
+    for (GameScreen *screen : {&exchange, &records}) {
+        const std::string root = screen == &exchange ? "fish_exchange/" : "fish_records/";
+        const Rect2       hand = screen->PlaceOf(root + "row_hand");
+        EXPECT_EQ((Vec2{hand.x, hand.y}), (Vec2{x + 0x16 - 0x1C, y + 0x14}));
+        EXPECT_EQ(screen->PlaceOf(root + "row_area"), (Rect2{0x9C + 0x16 - 0x1C, 0x6A + 0x14, 0x12E, 0x22}));
+    }
+    for (int i = 0; i < 2; i++) {
+        const Rect2 hand = exchange.PlaceOf(std::format("fish_exchange/answer_hands/{}/answer_hand", i));
+        EXPECT_EQ((Vec2{hand.x, hand.y}), (Vec2{0xF2, static_cast<float>((i << 5) + 0x102)}));
+        EXPECT_EQ(exchange.PlaceOf(std::format("fish_exchange/answer_areas/{}/answer_area", i)), (Rect2{0xF2, static_cast<float>(0x102 + i * 0x20), 0x170 - 0xF2, 0x20}));
+    }
+    const Rect2 question = exchange.PlaceOf("fish_exchange/question");
+    EXPECT_EQ((Vec2{question.x, question.y}), (Vec2{0xDC, 0x8C}));
+    const Rect2 points = exchange.PlaceOf("fish_exchange/points");
+    EXPECT_EQ((Vec2{points.x, points.y}), (Vec2{0x46, 0x160}));
+    const Rect2 prize_name = exchange.PlaceOf("fish_exchange/names_place");
+    EXPECT_EQ((Vec2{prize_name.x, prize_name.y}), (Vec2{x + 0x16 + 0x24, y + 0x14 + 4}));
+    const Rect2 fish_name = records.PlaceOf("fish_records/names_place");
+    EXPECT_EQ((Vec2{fish_name.x, fish_name.y}), (Vec2{x + 0x12 + 0x3E, y + 6 + 0x14}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

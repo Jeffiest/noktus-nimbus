@@ -115,9 +115,6 @@ STATIC_ASSERT(sizeof(FishMenuWork) == 0x28);
 /** State of the fishing prize exchange screen. */
 FishMenuWork FishMenu;
 
-/** Texture the fishing exchange's fish icons are drawn from. */
-CTexture *FishMenuTex;
-
 /** Arena the shopkeeper's model and the item shop's board tables are read into. */
 CDataAlloc2<1> ShopCashBuffer(-1);
 
@@ -183,16 +180,28 @@ namespace {
 
 // The fish exchange and the fishing records are retail's list boards, moved and drawn with the UI
 // framework's widgets: the same pictures in the same places, the same motion and sounds, and the mouse.
-// Their lists start at the first row's icon, a row 0x22 apart, five in view.
-constexpr int kListX = 0x9C + 0x16;
-constexpr int kListY = 0x6A + 0x14;
-constexpr int kListWidth = 0x12E;
+// Their scenes say where they are, a row 0x22 apart, five in view.
 constexpr int kListRow = 0x22;
-// The exchange's confirmation plates.
-constexpr ui::Rect kYesPlate(0x110, 0x102, 0x60, 0x1F);
 
-ui::ListCursor g_exchange_list(ui::ListLayout{.first_row = ui::Rect(kListX - 0x1C, kListY, kListWidth, kListRow)});
-ui::ListCursor g_record_list(ui::ListLayout{.first_row = ui::Rect(kListX - 0x1C, kListY, kListWidth, kListRow)});
+ui::node::GameScreen &ExchangeScreen() {
+    static ui::node::GameScreen screen("game:fish_exchange");
+    return screen;
+}
+
+ui::node::GameScreen &RecordsScreen() {
+    static ui::node::GameScreen screen("game:fish_records");
+    return screen;
+}
+
+ui::node::Rect2 ExchangePlace(std::string_view path) { return ExchangeScreen().PlaceOf(std::format("fish_exchange/{}", path)); }
+ui::node::Rect2 RecordsPlace(std::string_view path) { return RecordsScreen().PlaceOf(std::format("fish_records/{}", path)); }
+
+ui::Rect WholeRect(const ui::node::Rect2 &at) {
+    return ui::Rect(static_cast<int>(at.x), static_cast<int>(at.y), static_cast<int>(at.w), static_cast<int>(at.h));
+}
+
+ui::ListCursor g_exchange_list;
+ui::ListCursor g_record_list;
 ui::MenuHand   g_list_hand;
 ui::MenuPointer g_list_pointer;
 bool           g_exchange_active = false;
@@ -4231,6 +4240,23 @@ int ItemShopKey2() {
     return result;
 }
 
+namespace {
+
+// The help window beside a scene's boards (game:help_window) at `under` in its values, and its words in it, whose place in the document is `message`:
+// where the document has them, but for the languages whose window stands elsewhere.
+void SetMenuHelp(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &message, float win_x, float win_y, float width, float height) {
+    const int x = static_cast<int>(win_x) - 318;
+    const int y = static_cast<int>(win_y) - 352;
+    int       text_x = 0;
+    int       text_y = 0;
+    SetHelpWindow(values, under, x, y, width, height, 0x80);
+    GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
+    CommonMenuMes2.text_x = static_cast<int>(message.x) + x + text_x - 20;
+    CommonMenuMes2.text_y = static_cast<int>(message.y) + y + text_y - 12;
+}
+
+} // namespace
+
 void SetPriceTag(ui::node::ScreenValues &values, const std::string &under, bool sold, int money, int x, int y) {
     values.Set(under + "position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
     values.Set(under + "sold", sold ? 1.0 : 0.0);
@@ -4365,19 +4391,10 @@ void SetShopCursor(ui::node::ScreenValues &values, bool item_shop, int select) {
     }
 }
 
-// The help window under the boards, and where its words go in it.
+// The help window of a shop's under its boards.
 void SetShopHelp(ui::node::ScreenValues &values, bool item_shop) {
-    // Where the document has it, but for the languages whose window stands elsewhere.
-    const std::string     page = item_shop ? "shop" : "storage";
-    const ui::node::Rect2 message = ShopPlace(item_shop, page + "/help/message");
-    const float           x = ShopHelpWinPos[0] - 318.0f;
-    const float           y = ShopHelpWinPos[1] - 352.0f;
-    int                   text_x = 0;
-    int                   text_y = 0;
-    SetHelpWindow(values, "help.", static_cast<int>(x), static_cast<int>(y), ShopHelpWinW, ShopHelpWinH, 0x80);
-    GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
-    CommonMenuMes2.text_x = static_cast<int>(message.x + x) + text_x - 20;
-    CommonMenuMes2.text_y = static_cast<int>(message.y + y) + text_y - 12;
+    SetMenuHelp(values, "help.", ShopPlace(item_shop, item_shop ? "shop/help/message" : "storage/help/message"), ShopHelpWinPos[0], ShopHelpWinPos[1], ShopHelpWinW,
+                ShopHelpWinH);
 }
 
 // A message of the game's at a place, its own window until message windows are on the framework.
@@ -4878,7 +4895,6 @@ int FishMenuTextureLoad() {
             TexManager.DeleteTextureBlock(FishMenu.tex_block);
             TexManager.CleanUpTextureList();
             TexManager.LoadTextureBlockEX(-1, texture.get());
-            FishMenuTex = TexManager.GetTexture("fishbrd", -1);
             WepIcon = TexManager.GetTexture("wepicon", -1);
             ItemIcon = TexManager.GetTexture("itemicon", -1);
             InitMenuMesSet(MENU_MES_SET_ALLMENU, reinterpret_cast<short *>(GetPackFile(reinterpret_cast<u_int *>(file->buffer), FishMessageFile, nullptr)));
@@ -4904,7 +4920,7 @@ int FishMenuTextureLoad() {
             int digits = GetNumberKeta(0);
             CommonMenuMes3.mes_made = -1;
             CommonMenuMes3.MakeMesWin(digits + 0xCD);
-            g_exchange_list.SetHandY(0x7E);
+            g_exchange_list.SetHandY(static_cast<int>(ExchangePlace("row_hand").y));
             done = 1;
         }
     } else {
@@ -5092,7 +5108,7 @@ int FishingExchangeKey() {
                     ComMenuSePlay(MENU_SOUND_REFUSE);
                 } else {
                     FishMenu.confirm = 1;
-                    list.SetHandY(FishMenu.confirm * 0x24 + 0x102);
+                    list.SetHandY(FishMenu.confirm * 0x24 + static_cast<int>(ExchangePlace("answer_hands/0/answer_hand").y));
                     FishMenu.fade_mode = FISH_EXCHANGE_CONFIRM;
                     ComMenuSePlay(MENU_SOUND_CONFIRM);
                 }
@@ -5182,7 +5198,7 @@ int FishingExchangeKey() {
                     ComMenuSePlay(MENU_SOUND_REFUSE);
                 }
 
-                g_exchange_list.SetHandY((g_exchange_list.Cursor() - g_exchange_list.Top()) * 0x22 + 0x7E);
+                g_exchange_list.SetHandY((g_exchange_list.Cursor() - g_exchange_list.Top()) * kListRow + static_cast<int>(ExchangePlace("row_hand").y));
                 FishMenu.fade_mode = FISH_EXCHANGE_SELECT;
             } else if (GamePad.Down(PAD_CIRCLE) != 0) {
                 ComMenuSePlay(MENU_SOUND_REFUSE);
@@ -5241,163 +5257,149 @@ char FishMessageFile[] __attribute__((section(".rodata"))) = "fishmes.bin";
 
 namespace {
 
-/**
- * Draws one fish icon.
- */
-void FishImageIconDraw(int x, int y, int width, int alpha) {
-    ui::Picture::Draw(FishMenuTex, ui::Rect(x, y, width, 0x28), ui::Rect(0, 0xD0, width, 0x28), alpha);
+// The fades of the fishing's two lists: the picture of the game behind them, and theirs.
+struct ListFade {
+    int behind = 0x40;
+    int alpha = 0x80;
+};
+
+ListFade FishListFade(bool opening, bool closing, int count) {
+    ListFade fade;
+
+    if (opening) {
+        fade = {0x80 - count * 2, count * 4};
+    } else if (closing) {
+        fade = {count * 2 + 0x40, 0x80 - count * 4};
+    }
+
+    return {std::clamp(fade.behind, 0x40, 0x80), std::clamp(fade.alpha, 0, 0x80)};
 }
 
-/**
- * Draws the fishing exchange's goods, their prices and its help window.
- */
-void FishExchangeItemDraw(int x, int y, int alpha) {
-    float win_x;
-    float win_y;
-    float win_h;
-    float win_w;
-    int   text_x;
-    int   text_y;
+// What the two scenes share: the picture behind them, their fade, the list's bar (its thumb at y from its top at the top of the list), and the names.
+void SetFishList(ui::node::ScreenValues &values, const ListFade &fade, bool ready, int thumb, float length) {
+    values.Set("behind", ui::node::ScreenStep([behind = fade.behind](ui::node::Canvas &, const ui::node::Color &) { FrameImageDraw(behind, 0x80); }));
+    values.Set("is_ready", ready);
+    values.Set("alpha", static_cast<double>(MenuAlpha(fade.alpha)));
+    values.Set("bar.position", ui::node::Vec2{324.0f, static_cast<float>(thumb)});
+    values.Set("bar.middle", ui::node::Rect2{0.0f, 4.0f, 8.0f, static_cast<float>(static_cast<int>(length))});
+    values.Set("bar.bottom", ui::node::Vec2{0.0f, static_cast<float>(static_cast<int>(4.0f + length))});
+    values.Set("rows", 5.0);
+    // The names stay the game's message until message windows are on the framework.
+    values.Set("names", ui::node::ScreenStep([alpha = fade.alpha](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(CommonMenuMes2.tex_block);
+                   AtoraNameMes.edge_alpha = alpha;
+                   AtoraNameMes.Step();
+                   AtoraNameMes.DrawMesWin();
+               }));
+}
+
+// The hand at what it's on, its place and its height eased.
+void SetListHand(ui::node::ScreenValues &values, ui::ListCursor &list, const ui::node::Rect2 &at, int down) {
+    list.EaseHand(static_cast<int>(at.y) + down);
+    g_list_hand.SnapTo(at.x, static_cast<float>(list.HandY()));
+    SetCursorHand(values, "hand.", static_cast<int>(g_list_hand.X()), static_cast<int>(g_list_hand.Y()), 1, 0x40);
+}
+
+// The values of the exchange (game:fish_exchange): its prizes and their prices, its help, the points left, and the trade's question.
+void SetFishExchange(ui::node::ScreenValues &values, const ListFade &fade) {
     const ui::ListCursor &list = g_exchange_list;
+    const int             alpha = fade.alpha;
+    const int             mardan = AlreadyGetMardanWeapon();
+    const int             last_prize = std::max<int>(SaveData->GetDngStatus()->party_size, 1) + 0x19 + (mardan == 1 ? 1 : 0);
+    const float           rows = last_prize;
+    const ui::node::Rect2 board = ExchangePlace("list");
+    const ui::node::Rect2 name = ExchangePlace("names_place");
 
-    MenuTextureReload(FishMenu.tex_block);
-    int mardan = AlreadyGetMardanWeapon();
-    int party = SaveData->GetDngStatus()->party_size;
+    SetFishList(values, fade, true, static_cast<int>(40.0f + list.Top() * (126.0f / rows)), 630.0f / rows - 8.0f);
 
-    if (party <= 0) {
-        party = 1;
-    }
-
-    int last_prize = party + 0x19;
-
-    if (mardan == 1) {
-        last_prize++;
-    }
-
-    ui::Picture::Draw(FishMenuTex, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
-    const float rows = last_prize;
-    ui::Picture::DrawColumn(FishMenuTex, x + 0x144, static_cast<int>(static_cast<float>(y + 0x28) + list.Top() * (126.0f / rows)),
-                            630.0f / rows - 8.0f, ui::Rect(0xF0, 0xD0, 8, 4), alpha);
-    x += 0x16;
-    int pos_y = y + 0x14;
-
-    for (int i = 0; i < 5; i++, pos_y += kListRow) {
+    for (int i = 0; i < 5; i++) {
+        const std::string   row = std::format("rows.{}.", i);
+        const int           down = i * kListRow;
         FISH_EXCHANGE_ITEM *prize = GetExchangeItemList(list.Top() + i);
 
         if (mardan == 1 && i == 4 && list.Top() + 4 == last_prize) {
             prize = GetExchangeItemList(0x20);
         }
 
-        ui::ItemIcon::DrawInSlot(prize->item_no, x, pos_y, y, y + 0xCE, alpha);
-        ui::Picture::Draw(FishMenuTex, ui::Rect(x + 0x104, pos_y + 8, 0x20, 0x14), ui::Rect(0x1E0, 0xEC, 0x20, 0x14), alpha);
-        ui::PictureNumber::Draw(prize->price, x + 0x106, pos_y + 6, FishMenuTex, ui::Rect(0x140, 0xEA, 0x10, 0x16), 1, alpha);
-        AtoraNameMes.line_pos[i].x = x + 0x24;
-        AtoraNameMes.line_pos[i].y = pos_y + 4;
+        const int top = static_cast<int>(board.y);
+        values.Set(row + "has_icon", SetItemIcon(values, row + "icon.", prize->item_no, top + 0x14 + down, top, top + 0xCE, 0x80, 0));
+        // The icon fades with the list; its shadow as the game rounds one fading by itself.
+        values.Set(row + "icon.shadow_alpha", alpha > 0 ? static_cast<double>(MenuAlpha(alpha * 0x50 >> 7) / MenuAlpha(alpha)) : 0.0);
+        values.Set(row + "price", static_cast<double>(prize->price));
+        AtoraNameMes.line_pos[i].x = static_cast<int>(name.x);
+        AtoraNameMes.line_pos[i].y = static_cast<int>(name.y) + down;
     }
 
     // The hand beside the prize, or beside the plates while the trade is asked.
-    int target_y = y + 0x14 + (list.Cursor() - list.Top()) * kListRow;
-    int cursor_x = x - 0x1C;
-
-    if (FishMenu.fade_mode == FISH_EXCHANGE_CONFIRM) {
-        cursor_x = 0xF2;
-        target_y = (FishMenu.confirm << 5) + 0x102;
+    const bool asking = FishMenu.fade_mode == FISH_EXCHANGE_CONFIRM;
+    const bool asked = asking || FishMenu.fade_mode == FISH_EXCHANGE_REFUSE;
+    if (asking) {
+        SetListHand(values, g_exchange_list, ExchangePlace(std::format("answer_hands/{}/answer_hand", FishMenu.confirm)), 0);
+    } else {
+        SetListHand(values, g_exchange_list, ExchangePlace("row_hand"), (list.Cursor() - list.Top()) * kListRow);
     }
+    values.Set("has_hand", FishMenu.fade_mode != FISH_EXCHANGE_REFUSE);
 
-    g_exchange_list.EaseHand(target_y);
-    g_list_hand.SnapTo(static_cast<float>(cursor_x), static_cast<float>(list.HandY()));
-    MenuTextureReload(CommonMenuMes2.tex_block);
+    float win_x = 0.0f;
+    float win_y = 0.0f;
+    float win_w = 0.0f;
+    float win_h = 0.0f;
     GetMainMenuRightHelpWinLangOffset(win_x, win_y, win_w, win_h);
-    MenuHelpWinDraw(static_cast<int>(win_x), static_cast<int>(win_y), win_w, win_h, 0x80);
-    GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
-    CommonMenuMes2.edge_alpha = alpha;
-    CommonMenuMes2.text_x = static_cast<int>(win_x + text_x);
-    CommonMenuMes2.text_y = static_cast<int>(win_y + text_y);
-    CommonMenuMes2.Step();
-    CommonMenuMes2.DrawMesWin();
-    AtoraNameMes.edge_alpha = alpha;
-    AtoraNameMes.Step();
-    AtoraNameMes.DrawMesWin();
-    int point = FishMenu.point;
+    SetMenuHelp(values, "help.", ExchangePlace("help/message"), win_x, win_y, win_w, win_h);
+    values.Set("help_text", ui::node::ScreenStep([alpha](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(CommonMenuMes2.tex_block);
+                   CommonMenuMes2.edge_alpha = alpha;
+                   CommonMenuMes2.Step();
+                   CommonMenuMes2.DrawMesWin();
+               }));
+    values.Set("points", ui::node::ScreenStep([alpha, at = ExchangePlace("points")](ui::node::Canvas &, const ui::node::Color &) {
+                   const int point = FishMenu.point;
 
-    if (CommonMenuMes3.value != point) {
-        CommonMenuMes3.value = point;
-        int digits = GetNumberKeta(point);
-        CommonMenuMes3.mes_made = -1;
-        CommonMenuMes3.MakeMesWin(digits + 0xCD);
-    }
+                   if (CommonMenuMes3.value != point) {
+                       CommonMenuMes3.value = point;
+                       CommonMenuMes3.mes_made = -1;
+                       CommonMenuMes3.MakeMesWin(GetNumberKeta(point) + 0xCD);
+                   }
 
-    CommonMenuMes3.edge_alpha = alpha;
-    CommonMenuMes3.text_x = 0x46;
-    CommonMenuMes3.text_y = 0x160;
-    CommonMenuMes3.Step();
-    CommonMenuMes3.DrawMesWin();
+                   CommonMenuMes3.edge_alpha = alpha;
+                   CommonMenuMes3.text_x = static_cast<int>(at.x);
+                   CommonMenuMes3.text_y = static_cast<int>(at.y);
+                   CommonMenuMes3.Step();
+                   CommonMenuMes3.DrawMesWin();
+               }));
 
-    if (FishMenu.fade_mode == FISH_EXCHANGE_CONFIRM || FishMenu.fade_mode == FISH_EXCHANGE_REFUSE) {
-        AllFadeForMenu(0x40);
-
-        if (FishMenu.fade_mode == FISH_EXCHANGE_CONFIRM) {
-            MenuTextureReload(FishMenu.tex_block);
-            ui::Picture::Draw(FishMenuTex, kYesPlate, ui::Rect(0x1A0, 0, 0x60, 0x20), 0x80);
-            ui::Picture::Draw(FishMenuTex, kYesPlate.Offset(0, 0x20), ui::Rect(0x1A0, 0x20, 0x60, 0x20), 0x80);
-        }
-
-        CommonMenuMes1.auto_pos = MES_POS_CENTRE;
-        MenuTextureReload(CommonMenuMes1.tex_block);
-        CommonMenuMes1.stay_frame = true;
-        CommonMenuMes1.text_x = 0xDC;
-        CommonMenuMes1.text_y = 0x8C;
-        CommonMenuMes1.Step();
-        CommonMenuMes1.DrawMesWin();
-    }
-
-    if (FishMenu.fade_mode != FISH_EXCHANGE_REFUSE) {
-        g_list_hand.Draw(0x40);
-    }
+    values.Set("is_asked", asked);
+    values.Set("is_asking", asking);
+    values.Set("dark", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) { AllFadeForMenu(0x40); }));
+    values.Set("question", ui::node::ScreenStep([at = ExchangePlace("question")](ui::node::Canvas &, const ui::node::Color &) {
+                   CommonMenuMes1.auto_pos = MES_POS_CENTRE;
+                   MenuTextureReload(CommonMenuMes1.tex_block);
+                   CommonMenuMes1.stay_frame = true;
+                   CommonMenuMes1.text_x = static_cast<int>(at.x);
+                   CommonMenuMes1.text_y = static_cast<int>(at.y);
+                   CommonMenuMes1.Step();
+                   CommonMenuMes1.DrawMesWin();
+               }));
 }
 
 } // namespace
 
 void FishingExchangeDraw() {
-    int frame_alpha;
-    int alpha;
+    ui::node::ScreenValues &values = ExchangeScreen().Values();
+    const ListFade          fade = FishListFade(FishMenu.fade_mode == FISH_EXCHANGE_FADE_IN, FishMenu.fade_mode == FISH_EXCHANGE_FADE_OUT, FishMenu.fade_count);
+    const bool              ready = FishMenu.ready != 0;
 
     setbilinear(0);
-    frame_alpha = 0x40;
-    alpha = 0x80;
-
-    switch (FishMenu.fade_mode) {
-        case FISH_EXCHANGE_FADE_IN:
-            frame_alpha = alpha - FishMenu.fade_count * 2;
-            alpha = FishMenu.fade_count * 4;
-            break;
-        case FISH_EXCHANGE_FADE_OUT:
-            frame_alpha = FishMenu.fade_count * 2 + 0x40;
-            alpha = alpha - FishMenu.fade_count * 4;
-            break;
+    if (ready) {
+        SetFishExchange(values, fade);
+    } else {
+        SetFishList(values, fade, false, 0, 0.0f);
+        values.Set("is_asked", false);
+        values.Set("is_asking", false);
+        values.Set("has_hand", false);
     }
-
-    if (frame_alpha > 0x80) {
-        frame_alpha = 0x80;
-    }
-
-    if (frame_alpha < 0x40) {
-        frame_alpha = 0x40;
-    }
-
-    if (alpha > 0x80) {
-        alpha = 0x80;
-    }
-
-    if (alpha < 0) {
-        alpha = 0;
-    }
-
-    FrameImageDraw(frame_alpha, 0x80);
-
-    if (FishMenu.ready != 0) {
-        FishImageIconDraw(0x50, 0x32, 0xF0, alpha);
-        FishExchangeItemDraw(0x9C, 0x6A, alpha);
+    DrawGameScreen(ExchangeScreen());
+    if (ready) {
         setbilinear(1);
     }
 }
@@ -5449,7 +5451,7 @@ bool FishingListPointerUpdate() {
     }
     if (exchange && FishMenu.fade_mode == FISH_EXCHANGE_CONFIRM) {
         for (int plate = 0; plate < 2 && take.pointing; plate++) {
-            if (ui::Rect(0xF2, kYesPlate.y + plate * 0x20, kYesPlate.Right() - 0xF2, 0x20).Contains(x, y)) {
+            if (WholeRect(ExchangePlace(std::format("answer_areas/{}/answer_area", plate))).Contains(x, y)) {
                 if (take.moved && FishMenu.confirm != plate) {
                     FishMenu.confirm = static_cast<s16>(plate);
                     ComMenuSePlay(MENU_SOUND_CURSOR);
@@ -5474,6 +5476,7 @@ bool FishingListPointerUpdate() {
 
     // A hover puts the cursor on the row; the left button trades for it; the wheel moves a row.
     ui::ListCursor &list = exchange ? g_exchange_list : g_record_list;
+    list.SetFirstRow(WholeRect(exchange ? ExchangePlace("row_area") : RecordsPlace("row_area")));
     const int       hit = take.pointing ? list.Hit(x, y) : -1;
     if (hit >= 0 && take.moved && take.wheel == 0.0f) {
         list.Set(hit, list.Top());
@@ -5551,7 +5554,6 @@ void FishRecordTextureEnter() {
     TexManager.DeleteTextureBlock(FishRecordMenu.tex_block);
     TexManager.CleanUpTextureList();
     TexManager.LoadTextureBlockEX(-1, texture);
-    FishMenuTex = TexManager.GetTexture("fprecbrd", -1);
     InitMenuMesSet(MENU_MES_SET_ALLMENU, reinterpret_cast<short *>(GetPackFile(reinterpret_cast<u_int *>(file->buffer), FishMessageFile, nullptr)));
     CommonMenuMes2.mes_made = -1;
     AtoraNameMes.mes_made = -1;
@@ -5567,7 +5569,7 @@ void FishRecordTextureEnter() {
     }
 
     AtoraNameMes.MakeMesWin(0xC8);
-    g_record_list.SetHandY(0x7E);
+    g_record_list.SetHandY(static_cast<int>(RecordsPlace("row_hand").y));
     FishRecordMenu.ready = 1;
 }
 
@@ -5656,130 +5658,55 @@ int FishRecordViewKey() {
     return ret;
 }
 
-/**
- * Draws the fishing record board: each rank, its fish and its size.
- */
-void FishRecordViewBoard(int x, int y, int alpha) {
+// The values of the records (game:fish_records): each rank in view, its medal, and its fish's size.
+void SetFishRecords(ui::node::ScreenValues &values, const ListFade &fade) {
     const ui::ListCursor &list = g_record_list;
+    const ui::node::Rect2 name = RecordsPlace("names_place");
 
-    MenuTextureReload(FishMenu.tex_block);
-    ui::Picture::Draw(FishMenuTex, ui::Rect(x, y, 0x160, 0xD0), ui::Rect(0, 0, 0x160, 0xD0), alpha);
+    SetFishList(values, fade, true, static_cast<int>(42.0f + 6.3f * list.Top()), 23.5f);
 
-    // The column heads: rank, fish, size.
-    int      pos_x = x + 0x10;
-    ui::Rect head(0x160, 0x1A, 0x44, 0x1C);
-    int      widths[3] = {0x54, 0x5A, 0};
+    for (int i = 0; i < 5; i++) {
+        const std::string   row = std::format("rows.{}.", i);
+        const int           rank_no = list.Top() + i;
+        const SV_FISH_DATA *record = GetFishingRankData(rank_no);
+        const bool          chosen = rank_no == list.Cursor();
+        const int           size = record != nullptr ? static_cast<int>(record->rank) : 0;
 
-    for (int i = 0; i <= 2; i++, head.y += head.h) {
-        if (i == 2) {
-            head.w = 0x74;
-        }
-
-        ui::Picture::Draw(FishMenuTex, ui::Rect(pos_x, y - 0xE, head.w, head.h - 1), head, alpha);
-        pos_x += widths[i];
-    }
-
-    ui::Picture::DrawColumn(FishMenuTex, x + 0x144, static_cast<int>(static_cast<float>(y + 0x2A) + 6.3f * list.Top()), 23.5f,
-                            ui::Rect(0x110, 0xD0, 8, 4), alpha);
-    pos_x = x + 0x12;
-    int pos_y = y + 6;
-
-    for (int i = 0; i < 5; i++, pos_y += kListRow) {
-        const int     rank_no = list.Top() + i;
-        SV_FISH_DATA *record = GetFishingRankData(rank_no);
-        ui::Rect      digits(0x158, 0xDC, 0xE, 0x12);
-
-        if (rank_no == list.Cursor()) {
-            digits.y += digits.h;
-        }
-
+        values.Set(row + "chosen", chosen ? 1.0 : 0.0);
         // The first rank's medal is gold; the cursor's rank shows its own.
-        ui::Rect medal(0x160, 0, 0x20, 0x1B);
-        int      medal_x = pos_x + 0x10;
-
-        if (rank_no != 0) {
-            medal.x += 0x20;
-
-            if (rank_no == list.Cursor()) {
-                medal.x += 0x20;
-            }
-        }
-
-        ui::Picture::Draw(FishMenuTex, ui::Rect(medal_x, pos_y + 0x14, medal.w, medal.h - 1), medal, alpha);
-        int number_x = medal_x + 0x14;
-
-        if (GetNumberKeta(rank_no + 1) >= 2) {
-            number_x += digits.w >> 1;
-        }
-
-        ui::PictureNumber::Draw(rank_no + 1, number_x, pos_y + 0x18, FishMenuTex, digits, 1, alpha);
-        const int size = record != nullptr ? static_cast<int>(record->rank) : 0;
+        values.Set(row + "medal", rank_no == 0 ? 0.0 : chosen ? 2.0 : 1.0);
+        values.Set(row + "rank", static_cast<double>(rank_no + 1));
+        // Two digits stand about the medal's middle.
+        values.Set(row + "rank_shift", ui::node::Vec2{GetNumberKeta(rank_no + 1) >= 2 ? 7.0f : 0.0f, 0.0f});
+        values.Set(row + "has_size", size > 0);
+        values.Set(row + "size", static_cast<double>(size));
 
         if (size > 0) {
-            ui::PictureNumber::Draw(size, pos_x + 0xFE, pos_y + 0x18, FishMenuTex, digits, 1, alpha);
-            ui::Picture::Draw(FishMenuTex, ui::Rect(pos_x + 0xFE, pos_y + 0x16, digits.w * 2, digits.h),
-                              ui::Rect(digits.x + digits.w * 10, digits.y, digits.w * 2, digits.h), alpha);
-            AtoraNameMes.line_pos[i].x = pos_x + 0x3E;
-            AtoraNameMes.line_pos[i].y = pos_y + 0x14;
+            AtoraNameMes.line_pos[i].x = static_cast<int>(name.x);
+            AtoraNameMes.line_pos[i].y = static_cast<int>(name.y) + i * kListRow;
         }
     }
 
-    if (GetMardanGareyanFlag() != 0) {
-        ui::Picture::Draw(FishMenuTex, ui::Rect(x + 0x134, y + 0xB6, 0x28, 0x28), ui::Rect(0x1D8, 0xB4, 0x28, 0x28), alpha);
-    }
-
-    g_record_list.EaseHand(y + 0x14 + (list.Cursor() - list.Top()) * kListRow);
-    g_list_hand.SnapTo(static_cast<float>(x + 0x16 - 0x1C), static_cast<float>(list.HandY()));
-    MenuTextureReload(CommonMenuMes2.tex_block);
-    AtoraNameMes.edge_alpha = alpha;
-    AtoraNameMes.Step();
-    AtoraNameMes.DrawMesWin();
-    g_list_hand.Draw(0x40);
+    values.Set("has_garayan", GetMardanGareyanFlag() != 0);
+    SetListHand(values, g_record_list, RecordsPlace("row_hand"), (list.Cursor() - list.Top()) * kListRow);
 }
 
 /**
  * Draws one frame of the fishing record view.
  */
 void FishRecordViewDraw() {
-    int frame_alpha;
-    int alpha;
+    ui::node::ScreenValues &values = RecordsScreen().Values();
+    const ListFade          fade = FishListFade(FishRecordMenu.fade_mode == FISH_RECORD_FADE_IN, FishRecordMenu.fade_mode == FISH_RECORD_FADE_OUT, FishRecordMenu.fade_count);
+    const bool              ready = FishRecordMenu.ready != 0;
 
     setbilinear(0);
-    frame_alpha = 0x40;
-    alpha = 0x80;
-
-    switch (FishRecordMenu.fade_mode) {
-        case FISH_RECORD_FADE_IN:
-            frame_alpha = alpha - FishRecordMenu.fade_count * 2;
-            alpha = FishRecordMenu.fade_count * 4;
-            break;
-        case FISH_RECORD_FADE_OUT:
-            frame_alpha = FishRecordMenu.fade_count * 2 + 0x40;
-            alpha = alpha - FishRecordMenu.fade_count * 4;
-            break;
+    if (ready) {
+        SetFishRecords(values, fade);
+    } else {
+        SetFishList(values, fade, false, 0, 0.0f);
     }
-
-    if (frame_alpha > 0x80) {
-        frame_alpha = 0x80;
-    }
-
-    if (frame_alpha < 0x40) {
-        frame_alpha = 0x40;
-    }
-
-    if (alpha > 0x80) {
-        alpha = 0x80;
-    }
-
-    if (alpha < 0) {
-        alpha = 0;
-    }
-
-    FrameImageDraw(frame_alpha, 0x80);
-
-    if (FishRecordMenu.ready != 0) {
-        FishImageIconDraw(0x50, 0x32, 0x10C, alpha);
-        FishRecordViewBoard(0x9C, 0x6A, alpha);
+    DrawGameScreen(RecordsScreen());
+    if (ready) {
         setbilinear(1);
     }
 }

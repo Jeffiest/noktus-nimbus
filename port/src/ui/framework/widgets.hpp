@@ -251,6 +251,11 @@ public:
     const ListLayout &Layout() const { return m_layout; }
 
     /**
+     * Moves the list to where a screen's scene has its first row.
+     */
+    void SetFirstRow(const Rect &row) { m_layout.first_row = row; }
+
+    /**
      * Where row (0 for the first in view) is.
      */
     Rect RowRect(int row) const;

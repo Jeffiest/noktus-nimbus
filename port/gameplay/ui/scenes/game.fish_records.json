@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:fish_records",
+  "root": {
+    "type": "control", "name": "fish_records", "position": [0, 0],
+    "children": [
+      { "type": "game_draw", "name": "behind", "position": [0, 0],
+        "bind": { "draw": "behind" } },
+      { "type": "texture_rect", "name": "heading", "picture": "retail:fprecbrd", "region": [0, 208, 268, 40], "expand": true, "position": [80, 50], "size": [268, 40],
+        "bind": { "visible": "is_ready", "alpha": "alpha" } },
+      { "type": "control", "name": "list", "position": [156, 106],
+        "bind": { "visible": "is_ready", "alpha": "alpha" }, "children": [
+          { "type": "texture_rect", "name": "board", "picture": "retail:fprecbrd", "region": [0, 0, 352, 208], "expand": true, "position": [0, 0], "size": [352, 208] },
+          { "type": "texture_rect", "name": "rank", "picture": "retail:fprecbrd", "region": [352, 26, 68, 28], "expand": true, "position": [16, -14], "size": [68, 27] },
+          { "type": "texture_rect", "name": "fish", "picture": "retail:fprecbrd", "region": [352, 54, 68, 28], "expand": true, "position": [100, -14], "size": [68, 27] },
+          { "type": "texture_rect", "name": "size", "picture": "retail:fprecbrd", "region": [352, 82, 116, 28], "expand": true, "position": [190, -14], "size": [116, 27] },
+          { "type": "control", "name": "bar", "position": [324, 40],
+            "bind": { "position": "bar.position" }, "children": [
+              { "type": "texture_rect", "name": "top", "picture": "retail:fprecbrd", "region": [272, 208, 8, 4], "expand": true, "position": [0, 0], "size": [8, 4] },
+              { "type": "texture_rect", "name": "middle", "picture": "retail:fprecbrd", "region": [272, 212, 8, 4], "expand": true, "position": [0, 4], "size": [8, 0],
+                "bind": { "rect": "bar.middle" } },
+              { "type": "texture_rect", "name": "bottom", "picture": "retail:fprecbrd", "region": [272, 216, 8, 4], "expand": true, "position": [0, 4], "size": [8, 4],
+                "bind": { "position": "bar.bottom" } }
+            ] },
+          { "type": "control", "name": "row", "repeat": { "over": "rows", "max": 5, "step": [0, 34] }, "position": [18, 6], "children": [
+              { "type": "texture_rect", "name": "medal", "picture": "retail:fprecbrd", "region": [352, 0, 32, 27], "expand": true, "frame_step": [32, 0], "position": [16, 20], "size": [32, 26],
+                "bind": { "frame": "medal" } },
+              { "type": "control", "name": "rank", "position": [0, 0],
+                "bind": { "position": "rank_shift" }, "children": [
+                  { "type": "sprite_number", "name": "number", "picture": "retail:fprecbrd", "digits": [344, 220, 14, 18], "overlap": 1, "frame_step": [0, 18], "position": [36, 24],
+                    "bind": { "number": "rank", "frame": "chosen" } }
+                ] },
+              { "type": "control", "name": "size", "position": [254, 24],
+                "bind": { "visible": "has_size" }, "children": [
+                  { "type": "sprite_number", "name": "number", "picture": "retail:fprecbrd", "digits": [344, 220, 14, 18], "overlap": 1, "frame_step": [0, 18], "position": [0, 0],
+                    "bind": { "number": "size", "frame": "chosen" } },
+                  { "type": "texture_rect", "name": "unit", "picture": "retail:fprecbrd", "region": [484, 220, 28, 18], "expand": true, "frame_step": [0, 18], "position": [0, -2], "size": [28, 18],
+                    "bind": { "frame": "chosen" } }
+                ] }
+            ] },
+          { "type": "texture_rect", "name": "garayan", "picture": "retail:fprecbrd", "region": [472, 180, 40, 40], "expand": true, "position": [308, 182], "size": [40, 40],
+            "bind": { "visible": "has_garayan" } }
+        ] },
+      { "type": "game_draw", "name": "names", "position": [0, 0],
+        "bind": { "draw": "names", "visible": "is_ready" } },
+      { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "hand", "position": [0, 0],
+        "bind": { "visible": "is_ready" } },
+      { "type": "control", "name": "names_place", "position": [236, 132], "size": [0, 0] },
+      { "type": "control", "name": "row_hand", "position": [150, 126], "size": [32, 32] },
+      { "type": "control", "name": "row_area", "position": [150, 126], "size": [302, 34] }
+    ]
+  }
+}

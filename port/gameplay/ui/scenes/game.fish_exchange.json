@@ -1,0 +1,60 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:fish_exchange",
+  "root": {
+    "type": "control", "name": "fish_exchange", "position": [0, 0],
+    "children": [
+      { "type": "game_draw", "name": "behind", "position": [0, 0],
+        "bind": { "draw": "behind" } },
+      { "type": "texture_rect", "name": "heading", "picture": "retail:fishbrd", "region": [0, 208, 240, 40], "expand": true, "position": [80, 50], "size": [240, 40],
+        "bind": { "visible": "is_ready", "alpha": "alpha" } },
+      { "type": "control", "name": "list", "position": [156, 106],
+        "bind": { "visible": "is_ready", "alpha": "alpha" }, "children": [
+          { "type": "texture_rect", "name": "board", "picture": "retail:fishbrd", "region": [0, 0, 352, 208], "expand": true, "position": [0, 0], "size": [352, 208] },
+          { "type": "control", "name": "bar", "position": [324, 40],
+            "bind": { "position": "bar.position" }, "children": [
+              { "type": "texture_rect", "name": "top", "picture": "retail:fishbrd", "region": [240, 208, 8, 4], "expand": true, "position": [0, 0], "size": [8, 4] },
+              { "type": "texture_rect", "name": "middle", "picture": "retail:fishbrd", "region": [240, 212, 8, 4], "expand": true, "position": [0, 4], "size": [8, 0],
+                "bind": { "rect": "bar.middle" } },
+              { "type": "texture_rect", "name": "bottom", "picture": "retail:fishbrd", "region": [240, 216, 8, 4], "expand": true, "position": [0, 4], "size": [8, 4],
+                "bind": { "position": "bar.bottom" } }
+            ] },
+          { "type": "control", "name": "row", "repeat": { "over": "rows", "max": 5, "step": [0, 34] }, "position": [22, 20], "children": [
+              { "type": "scene", "name": "icon", "scene": "game:item_icon", "values": "icon", "position": [0, 0], "size": [32, 32],
+                "bind": { "visible": "has_icon" } },
+              { "type": "texture_rect", "name": "unit", "picture": "retail:fishbrd", "region": [480, 236, 32, 20], "expand": true, "position": [260, 8], "size": [32, 20] },
+              { "type": "sprite_number", "name": "price", "picture": "retail:fishbrd", "digits": [320, 234, 16, 22], "overlap": 1, "position": [262, 6],
+                "bind": { "number": "price" } }
+            ] }
+        ] },
+      { "type": "control", "name": "help", "position": [318, 352],
+        "bind": { "visible": "is_ready" }, "children": [
+          { "type": "scene", "name": "window", "scene": "game:help_window", "values": "help", "position": [0, 0] },
+          { "type": "control", "name": "message", "position": [20, 12], "size": [0, 0] }
+        ] },
+      { "type": "game_draw", "name": "help_text", "position": [0, 0],
+        "bind": { "draw": "help_text", "visible": "is_ready" } },
+      { "type": "game_draw", "name": "names", "position": [0, 0],
+        "bind": { "draw": "names", "visible": "is_ready" } },
+      { "type": "game_draw", "name": "points", "position": [70, 352],
+        "bind": { "draw": "points", "visible": "is_ready" } },
+      { "type": "game_draw", "name": "dark", "position": [0, 0],
+        "bind": { "draw": "dark", "visible": "is_asked" } },
+      { "type": "control", "name": "answers", "position": [272, 258],
+        "bind": { "visible": "is_asking" }, "children": [
+          { "type": "texture_rect", "name": "trade", "picture": "retail:fishbrd", "region": [416, 0, 96, 32], "expand": true, "position": [0, 0], "size": [96, 31] },
+          { "type": "texture_rect", "name": "leave", "picture": "retail:fishbrd", "region": [416, 32, 96, 32], "expand": true, "position": [0, 32], "size": [96, 31] }
+        ] },
+      { "type": "game_draw", "name": "question", "position": [220, 140],
+        "bind": { "draw": "question", "visible": "is_asked" } },
+      { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "hand", "position": [0, 0],
+        "bind": { "visible": "has_hand" } },
+      { "type": "control", "name": "names_place", "position": [214, 130], "size": [0, 0] },
+      { "type": "control", "name": "row_hand", "position": [150, 126], "size": [32, 32] },
+      { "type": "control", "name": "row_area", "position": [150, 126], "size": [302, 34] },
+      { "type": "control", "name": "answer_hand", "repeat": { "over": "answer_hands", "max": 2, "step": [0, 32] }, "position": [242, 258], "size": [32, 32] },
+      { "type": "control", "name": "answer_area", "repeat": { "over": "answer_areas", "max": 2, "step": [0, 32] }, "position": [242, 258], "size": [126, 32] }
+    ]
+  }
+}
