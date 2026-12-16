@@ -2587,6 +2587,278 @@ struct RetailSave {
         AddShaded(parent, "save", CRect_i_(x + label_x, y + 0x35, 0x74, 0x1E), CRect_i_(0x10C, 0xB8, 0x74, 0x1E), start_alpha, end_alpha);
     }
 };
+
+// The Register Name screen's keyboard and frame as they were drawn before their documents, word for word, on sheets and a state of its own.
+struct RetailName {
+    enum { NAME_INPUT_KATAKANA, NAME_INPUT_HIRAGANA, NAME_INPUT_ALPHABET, NAME_INPUT_SYMBOL };
+    enum { NAME_TAB_OK = 5 };
+    enum class NameSelectState { Idle, TabFlash };
+    struct State {
+        int             input_mode;
+        int             pushed_tab;
+        int             language;
+        int             frame;
+        NameSelectState state;
+    };
+    inline static State     NameSelect;
+    inline static CTexture *NameTemp = nullptr;
+    inline static CTexture *HiraTex = nullptr;
+    inline static CTexture *KataTex = nullptr;
+    inline static CTexture *AlphaTex = nullptr;
+    inline static CTexture *EuroTex = nullptr;
+
+    static void AddEuroSpecialFont(ui::node::Control &parent, int x, int y, int language, int brightness, int blend_mode) {
+        EuroTex = TexManager.GetTexture("euro", -1);
+
+        for (int row = 0; row < 2; row++) {
+            for (int column = 0; column < 13; column++) {
+                int key = column + row * 13;
+
+                if (key >= 26) {
+                    break;
+                }
+
+                int char_code = menu_euro_codetbl[language][0][key] - 0x104;
+
+                if (char_code == -2) {
+                    break;
+                }
+
+                if (char_code >= 0) {
+                    int cell_x = (char_code % 10) * 22;
+                    int cell_y = (char_code / 10) * 22;
+                    int key_x = x + column * 34;
+                    int key_y = y + row * 26;
+                    AddMenuSpriteColoured(parent, EuroTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), 0, 0, 0, (blend_mode * 80) >> 7);
+                    AddMenuSpriteColoured(parent, EuroTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+                }
+            }
+        }
+    }
+
+    static s16 Get_NameTemp_PutX(int language, int tab) {
+        s16 tab_x[7][11] = {
+            {40, 125, 209, 261, 311, 378, 40, 74, 111, 168, 223},
+            {0,  0,   40,  223, 303, 384, 40, 74, 111, 168, 223},
+            {0,  0,   40,  144, 303, 384, 40, 74, 111, 168, 223},
+            {0,  0,   40,  140, 303, 384, 40, 74, 111, 168, 223},
+            {0,  0,   40,  150, 303, 384, 40, 74, 111, 168, 223},
+            {0,  0,   40,  142, 303, 384, 40, 74, 111, 168, 223},
+            {0,  0,   40,  132, 283, 384, 40, 74, 111, 168, 223},
+        };
+        return tab_x[language][tab];
+    }
+
+    static void AddNameTemplete(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
+        int input_mode = NameSelect.input_mode;
+        int pushed_tab = NameSelect.pushed_tab;
+        int draw_x = 0;
+        int draw_y = 0;
+        int tex_u = 0;
+        int tex_v = 0;
+        int i = 0;
+        int key_x = 0;
+        int key_y = 0;
+        s16 key_count[4] = {89, 88, 52, 40};
+
+        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(x, y, 0x200, 0x100), CRect_i_(0, 0, 0x200, 0x100), brightness, brightness, brightness, blend_mode);
+
+        int language = NameSelect.language;
+        int tab_height = 0x18;
+        u8  tab_width[7][11] = {
+            {78, 78, 44,  44,  60, 52, 24, 24, 48, 48, 112},
+            {0,  0,  176, 75,  74, 70, 24, 24, 48, 48, 112},
+            {0,  0,  96,  155, 74, 70, 24, 24, 48, 48, 112},
+            {0,  0,  92,  159, 76, 70, 24, 24, 48, 48, 112},
+            {0,  0,  103, 148, 74, 70, 24, 24, 48, 48, 112},
+            {0,  0,  94,  157, 75, 70, 24, 24, 48, 48, 112},
+            {0,  0,  86,  145, 95, 70, 24, 24, 48, 48, 112},
+        };
+
+        if (NameSelect.state == NameSelectState::TabFlash) {
+            draw_x = x + Get_NameTemp_PutX(language, pushed_tab);
+            draw_y = y + 6 + (pushed_tab / 6) * 27;
+
+            tex_u = 0;
+
+            if (pushed_tab < 6) {
+                i = 0;
+                tex_v = 0x148;
+            } else {
+                i = 6;
+                tex_v = 0x160;
+            }
+
+            for (; i < pushed_tab; i++) {
+                tex_u += tab_width[language][i];
+            }
+
+            if (pushed_tab == NAME_TAB_OK) {
+                draw_y += 4;
+                tab_height = 0x28;
+            }
+
+            AddMenuSpriteColoured(parent, NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][pushed_tab], tab_height), CRect_i_(tex_u, tex_v, tab_width[language][pushed_tab], tab_height), brightness, brightness, brightness, blend_mode);
+        }
+
+        draw_x = x + Get_NameTemp_PutX(language, input_mode);
+        draw_y = y + 6;
+
+        for (i = 0, tex_u = 0; i < input_mode; i++) {
+            tex_u += tab_width[language][i];
+        }
+
+        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][input_mode], 0x18), CRect_i_(tex_u, 0x148, tab_width[language][input_mode], 0x18), brightness, brightness, brightness, blend_mode);
+
+        int       base_x = x + 0x38;
+        int       base_y = y + 0x54;
+        CTexture *texture = nullptr;
+
+        draw_y = base_y;
+
+        if (input_mode == NAME_INPUT_KATAKANA) {
+            texture = KataTex;
+        }
+
+        if (input_mode == NAME_INPUT_HIRAGANA) {
+            texture = HiraTex;
+        }
+
+        switch (input_mode) {
+            case NAME_INPUT_KATAKANA:
+            case NAME_INPUT_HIRAGANA:
+                draw_x = base_x - 8;
+
+                for (int key = 0; key < key_count[input_mode]; key++) {
+                    tex_u = (key % 10) * 22;
+                    tex_v = (key / 10) * 22;
+
+                    CRect_i_ tex_rect(tex_u, tex_v, 22, 23);
+
+                    AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x + 1, draw_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
+                    AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x, draw_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
+
+                    if (key < 0x23 && key != 0x1D) {
+                        draw_x += 0x26;
+
+                        if (key % 5 == 4) {
+                            draw_x -= 0xBE;
+                            draw_y += 0x1A;
+                        }
+                    } else if (key >= 0x50) {
+                        draw_y += 0x1A;
+                    } else {
+                        switch (key) {
+                            case 0x1D:
+                                draw_x = base_x + 0xCA;
+                                draw_y = base_y;
+                                break;
+                            case 0x23:
+                            case 0x24:
+                            case 0x2B:
+                            case 0x2C:
+                                draw_x += 0x4C;
+                                break;
+                            case 0x31:
+                                draw_x -= 0x72;
+                                draw_y += 0x1A;
+                                break;
+                            case 0x25:
+                            case 0x2A:
+                            case 0x2D:
+                                draw_x -= 0x98;
+                                draw_y += 0x1A;
+                                break;
+                            case 0x36:
+                                draw_y = base_y;
+
+                                if (input_mode == NAME_INPUT_KATAKANA) {
+                                    key = 0x50;
+                                }
+
+                                if (input_mode == NAME_INPUT_HIRAGANA) {
+                                    key = 0x4F;
+                                }
+
+                                [[fallthrough]];
+                            default:
+                                draw_x += 0x26;
+                                break;
+                        }
+                    }
+                }
+
+                break;
+            case NAME_INPUT_ALPHABET:
+                draw_x = base_x - 0xE;
+
+                // The European keyboards move up to make room for their accented rows.
+                if (NameSelect.language > LANG_ENGLISH_UK) {
+                    base_y += euro_code_linelimmit[NameSelect.language - 2] * -3;
+                }
+
+                for (int key = 0; key < 0x34; key++) {
+                    tex_u = (key % 10) * 22;
+                    tex_v = (key / 10) * 22;
+
+                    CRect_i_ tex_rect(tex_u, tex_v, 22, 23);
+                    key_x = draw_x + (key % 13) * 34;
+
+                    key_y = base_y + (key / 13) * 26;
+                    AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
+                    AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x, key_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
+                }
+
+                if (NameSelect.language > LANG_ENGLISH_UK) {
+                    AddEuroSpecialFont(parent, draw_x, key_y + 26, NameSelect.language - 2, brightness, blend_mode);
+                }
+
+                break;
+            case NAME_INPUT_SYMBOL:
+                for (int key = 0; key < key_count[3]; key++) {
+                    int cell_no = menu_kigoutbl[key] + 2;
+
+                    if (cell_no >= 0) {
+                        tex_u = (cell_no % 10) * 22;
+                        tex_v = (cell_no / 10) * 22 + 0x6E;
+                        key_x = base_x + (key % 10) * 38;
+                        key_y = base_y + (key / 10) * 26;
+                        AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(tex_u, tex_v, 22, 23), brightness, brightness, brightness, blend_mode);
+                    }
+                }
+
+                break;
+            default:
+                break;
+        }
+    }
+
+    static void AddNameRegiWaku(ui::node::Control &parent, int x, int y, int size, int brightness, int blend_mode) {
+        float inset = 0.1f * (NameSelect.frame % 29);
+        int   edge[4];
+
+        edge[0] = x + inset;
+        edge[1] = y + inset;
+        edge[2] = x + size - inset;
+        edge[3] = y + size - inset;
+        s16 corner[4][2] = {
+            {edge[0], edge[1]},
+            {edge[2], edge[1]},
+            {edge[0], edge[3]},
+            {edge[2], edge[3]}
+        };
+        s16 cell[4][2] = {
+            {480, 296},
+            {496, 296},
+            {480, 312},
+            {496, 312}
+        };
+
+        for (int corner_no = 0; corner_no < 4; corner_no++) {
+            AddMenuSpriteColoured(parent, NameTemp, CRect_i_(corner[corner_no][0], corner[corner_no][1], 12, 12), CRect_i_(cell[corner_no][0], cell[corner_no][1], 16, 16), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
+        }
+    }
+};
 #pragma clang diagnostic pop
 
 } // namespace
@@ -6032,6 +6304,115 @@ TEST(MenuTree, TheShippedSaveScreenPlacesItsPartsWhereRetailDrewThem) {
         order.push_back(page->Child(i).Name());
     }
     EXPECT_EQ(order, (std::vector<std::string>{"black", "list", "message", "hand", "load", "save_title"}));
+}
+
+// The keys of every keyboard of the Register Name screen, the Japanese ones the PAL game can't show too, where retail's loops drew them, with their cells
+// and their shadows.
+TEST(MenuTree, TheNameKeyboardsKeysStandWhereRetailDrewThem) {
+    using Retail = game::RetailName;
+    game::CTexture sheet{};
+    struct Globals {
+        std::array<game::CTexture, 1>          euro = {game::TexManager.textures[3]};
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        ~Globals() {
+            game::TexManager.textures[3] = euro[0];
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    game::TexManager.textures[3] = {};
+    game::TexManager.textures[3].block = -1;
+    std::strcpy(game::TexManager.textures[3].name, "euro");
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 4);
+    Retail::NameTemp = Retail::HiraTex = Retail::KataTex = Retail::AlphaTex = &sheet;
+    for (int language = 0; language < 7; language++) {
+        for (int mode = language == 0 ? 0 : 2; mode < 4; mode++) {
+            SCOPED_TRACE(std::format("language {} keyboard {}", language, mode));
+            Retail::NameSelect = {};
+            Retail::NameSelect.input_mode = mode;
+            Retail::NameSelect.language = language;
+            RecordingCanvas canvas;
+            {
+                const game::ScopedTreeCanvas set(canvas);
+                game::DrawMenuTree([](Control &parent) { Retail::AddNameTemplete(parent, 0x42, 0x9E, 0x80, 0x80); });
+            }
+            const std::vector<game::NameKey> keys = game::NameKeys(mode, language);
+            std::size_t                      at = 2; // After the plate and the tab.
+            for (const game::NameKey &key : keys) {
+                if (key.shadow) {
+                    ASSERT_LT(at, canvas.ops.size());
+                    EXPECT_EQ(canvas.ops[at].rect, (Rect2{static_cast<float>(0x42 + 0x38 + key.x + 1), static_cast<float>(0x9E + 0x54 + key.y + 1), 22, 22}));
+                    EXPECT_EQ(canvas.ops[at++].color.r, 0.0f);
+                }
+                ASSERT_LT(at, canvas.ops.size());
+                ASSERT_EQ(canvas.ops[at].rect, (Rect2{static_cast<float>(0x42 + 0x38 + key.x), static_cast<float>(0x9E + 0x54 + key.y), 22, 22}));
+                ASSERT_EQ(canvas.ops[at++].source, (Rect2{static_cast<float>(key.u), static_cast<float>(key.v), 22, 23}));
+            }
+            EXPECT_EQ(at, canvas.ops.size());
+            EXPECT_LE(keys.size(), 90u) << "as many as the document repeats";
+            EXPECT_GE(keys.size(), 34u);
+        }
+    }
+}
+
+// The Register Name screen as shipped: the frame round a letter as retail's drew in; its parts, its windows and the name's places where the code had them.
+TEST(MenuTree, TheShippedNameScreenPlacesItsPartsWhereRetailDrewThem) {
+    ReadShipped("game.name_frame.json");
+    ReadShipped("game.name_entry.json");
+    using Retail = game::RetailName;
+    game::CTexture sheet{};
+    Retail::NameTemp = &sheet;
+    GameScreen frame("game:name_frame");
+    for (int count = 0; count < 29; count++) {
+        SCOPED_TRACE(count);
+        Retail::NameSelect.frame = count;
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            game::DrawMenuTree([](Control &parent) { Retail::AddNameRegiWaku(parent, 172, 102, 30, 0x80, 0x41); });
+        }
+        const float inset = 0.1f * static_cast<float>(count);
+        const auto  edge = [](float at) { return static_cast<float>(static_cast<int>(at)); };
+        frame.Values().Set("rect", Rect2{edge(172 + inset), edge(102 + inset), edge(202 - inset) - edge(172 + inset), edge(132 - inset) - edge(102 + inset)});
+        frame.Values().Set("bright", game::MenuGrey(0x80, 0x41));
+        {
+            const game::ScopedTreeCanvas set(after);
+            game::DrawGameScreen(frame);
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            EXPECT_EQ(after.ops[i].kind, before.ops[i].kind);
+            EXPECT_EQ(after.ops[i].rect, before.ops[i].rect);
+            EXPECT_EQ(after.ops[i].source, before.ops[i].source);
+            EXPECT_EQ(after.ops[i].color, before.ops[i].color);
+        }
+    }
+
+    GameScreen screen("game:name_entry");
+    const auto place = [&](const std::string &path) { return screen.PlaceOf("name_entry/" + path); };
+    constexpr float x = 0x3E; // Where retail's top of the screen started.
+    constexpr float y = 0x36;
+    EXPECT_EQ(place("heading/icon"), (Rect2{0x30, 0x21, 0x3C, 0x27}));
+    EXPECT_EQ(place("heading/title"), (Rect2{0x6E, 0x24, 0xAE, 0x1F}));
+    EXPECT_EQ(place("name/face"), (Rect2{x - 2, y + 14, 88, 88}));
+    EXPECT_EQ(place("name/window/top_left"), (Rect2{x - 2 + 102, y + 14 + 16, 24, 24}));
+    EXPECT_EQ(place("name/bar/middle"), (Rect2{x - 2 + 123, y + 14 + 16, 210, 23}));
+    EXPECT_EQ(place("name/arrows/right"), (Rect2{x - 2 + 331, y + 14 + 25, 24, 24}));
+    for (int slot = 0; slot < 10; slot++) {
+        const float left = x + 110 + static_cast<float>(slot * 22);
+        EXPECT_EQ(place(std::format("name/written/letters/{}/letter", slot)), (Rect2{x + 120 + static_cast<float>(slot * 22), y + 58, 22, 22}));
+        EXPECT_EQ(place(std::format("name/lines/{}/line", slot)), (Rect2{x + 122 + static_cast<float>(slot * 22), y + 82, 18, 2}));
+        EXPECT_EQ(place(std::format("name/slot_frames/{}/slot_frame", slot)), (Rect2{left, y + 48, 30, 30}));
+        EXPECT_EQ(place(std::format("name/slot_arrows/{}/slot_arrow", slot)), (Rect2{left + 20, y + 48 - 20, 24, 24}));
+    }
+    EXPECT_EQ(place("keyboard/plate"), (Rect2{0x42, 0x9E, 0x200, 0x100}));
+    const Rect2 keys = place("keyboard/keys");
+    EXPECT_EQ((Vec2{keys.x, keys.y}), (Vec2{0x42 + 0x38, 0x9E + 0x54}));
+    EXPECT_EQ(place("help"), (Rect2{0x1A3, 0x46, 0xB8, 0x51}));
+    EXPECT_EQ(place("help_window"), (Rect2{0xAE, 0xAA, 0x12C, 0x60}));
+    EXPECT_EQ(place("confirm_window"), (Rect2{0xD8, 0xB8, 0xDA, 0x60}));
+    EXPECT_EQ(place("empty_window"), (Rect2{0xBA, 0xB8, 0x116, 0x60}));
+    EXPECT_EQ(place("help_message"), (Rect2{0x1B6, 0x58, 0, 0}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

@@ -4,6 +4,9 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <format>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include "clsmes.hpp"
@@ -20,6 +23,8 @@
 #include "savedata.hpp"
 #include "snd.hpp"
 #include "texture.hpp"
+#include "ui/node/game_screen.hpp"
+#include "ui/node/retail.hpp"
 
 namespace dc::game {
 
@@ -293,152 +298,79 @@ int NameSheetCell(int char_code, int &cell_x, int &cell_y) {
     return sheet;
 }
 
-CTexture *GetNameTextureInfo(CTexture **textures, int char_code, int &cell_x, int &cell_y) {
-    return textures[NameSheetCell(char_code, cell_x, cell_y)];
+ui::node::GameScreen &NameScreen() {
+    static ui::node::GameScreen screen("game:name_entry");
+    return screen;
 }
 
-/**
- * Draws the name being entered.
- */
-void AddCharaName(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
-    int       draw_x = x;
-    CTexture *textures[4] = {AlphaTex, KataTex, HiraTex, EuroTex};
+ui::node::Rect2 NamePlace(std::string_view path) { return NameScreen().PlaceOf(std::format("name_entry/{}", path)); }
 
-    for (int slot = 0; slot < 10; slot++) {
-        int       cell_x = 0;
-        int       cell_y = 0;
-        CTexture *texture = GetNameTextureInfo(textures, CharaName[slot], cell_x, cell_y);
-        AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x, y, 22, 22), CRect_i_(cell_x, cell_y, 22, 22), brightness, brightness, brightness, blend_mode);
-        draw_x += 22;
-    }
+// How far the scene's keyboard stands from where the screen's own tables have it.
+ui::node::Vec2 KeyboardMoved() { return NameEntryMoved("keyboard"); }
+
+// The values of a frame round a letter (game:name_frame) at `under` in the screen's, its corners drawing in as the frame counter cycles.
+void SetNameFrame(ui::node::ScreenValues &values, const std::string &under, int x, int y, int size, int brightness, int fade) {
+    const float inset = 0.1f * (NameSelect.frame % 29);
+    const auto  edge = [](float at) { return static_cast<float>(static_cast<int>(at)); };
+    const float left = edge(x + inset);
+    const float top = edge(y + inset);
+    values.Set(under + "rect", ui::node::Rect2{left, top, edge(x + size - inset) - left, edge(y + size - inset) - top});
+    values.Set(under + "bright", MenuGrey(brightness, fade));
 }
 
-/**
- * Draws the four corners of the frame around the name being entered, pulling them inward as the frame counter cycles.
- */
-void AddNameRegiWaku(ui::node::Control &parent, int x, int y, int size, int brightness, int blend_mode) {
-    float inset = 0.1f * (NameSelect.frame % 29);
-    int   edge[4];
+// The values of the top of the screen: the party member's face and title, the name being entered and the place in it the next letter goes to.
+void SetNameTop(ui::node::ScreenValues &values, int brightness, int fade) {
+    const int chara_no = NameSelect.chara_no;
 
-    edge[0] = x + inset;
-    edge[1] = y + inset;
-    edge[2] = x + size - inset;
-    edge[3] = y + size - inset;
-    s16 corner[4][2] = {
-        {edge[0], edge[1]},
-        {edge[2], edge[1]},
-        {edge[0], edge[3]},
-        {edge[2], edge[3]}
-    };
-    s16 cell[4][2] = {
-        {480, 296},
-        {496, 296},
-        {480, 312},
-        {496, 312}
-    };
+    values.Set("name_bright", MenuGrey(brightness, fade));
+    values.Set("face", ui::node::Rect2{chara_no > 2 ? 106.0f : 0.0f, static_cast<float>(chara_no % 3 * 106), 106.0f, 106.0f});
+    // The title stays the game's message until message windows are on the framework.
+    values.Set("person", ui::node::ScreenStep([chara_no, fade, at = NamePlace("name/person")](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(AtoraNameMes.tex_block);
+                   int             message_length = AtoraNameMes.GetMesLen_system(chara_no - 1220);
+                   constexpr float char_width[7] = {18.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
+                   AtoraNameMes.line_pos[0].x = at.x - char_width[NameSelect.language] * (message_length / 2.0f);
+                   AtoraNameMes.line_pos[0].y = static_cast<int>(at.y);
+                   AtoraNameMes.edge_alpha = fade;
+                   AtoraNameMes.Step();
+                   AtoraNameMes.DrawMesWin();
+               }));
 
-    for (int corner_no = 0; corner_no < 4; corner_no++) {
-        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(corner[corner_no][0], corner[corner_no][1], 12, 12), CRect_i_(cell[corner_no][0], cell[corner_no][1], 16, 16), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-    }
-}
+    const bool editing = NameSelect.area < NameSelectArea::Help;
+    values.Set("is_editing", editing);
 
-/**
- * Draws the top of the name-entry screen: the party member's face and title, the name being entered and the cursor over it.
- */
-void AddCharaNameUp(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
-    int chara_no = NameSelect.chara_no;
-    int left = x - 2;
-    int top = y + 14;
-    int face_x = 0;
-    int face_y = chara_no * 106;
-    int name_length = 0;
-
-    if (chara_no > 2) {
-        face_x = 106;
-        face_y = (chara_no - 3) * 106;
-    }
-
-    AddMenuSprite(parent, CharaFace, CRect_i_(left, top, 88, 88), CRect_i_(face_x, face_y, 106, 106)).modulate.a = MenuAlpha(blend_mode);
-    AddMenuHelpWindow(parent, TexManager.GetTexture("window", -1), -1, left + 102, top + 16, 8.6f, 1.0f, blend_mode);
-    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 97, top + 16, 26, 23), CRect_i_(0, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 123, top + 16, 210, 23), CRect_i_(26, 256, 172, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 333, top + 16, 26, 23), CRect_i_(198, 256, 26, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-
-    AddMenuDraw(parent, [chara_no, blend_mode] {
-        MenuTextureReload(AtoraNameMes.tex_block);
-        int   message_length = AtoraNameMes.GetMesLen_system(chara_no - 1220);
-        float char_width[7] = {18.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f, 12.0f};
-        float title_char_width = char_width[NameSelect.language];
-        AtoraNameMes.line_pos[0].x = 290.0f - title_char_width * (message_length / 2.0f);
-        AtoraNameMes.line_pos[0].y = 82;
-        AtoraNameMes.edge_alpha = blend_mode;
-        AtoraNameMes.Step();
-        AtoraNameMes.DrawMesWin();
-    });
-    AddMenuReload(parent, NameSelect.texture_block);
-
-    if (NameSelect.area < NameSelectArea::Help) {
-        CRect_i_ destination(left + 89, top + 25, 24, 24);
-        CRect_i_ source(24, 472, 24, 24);
-        AddMenuSprite(parent, NameTemp, destination, source).modulate.a = MenuAlpha(blend_mode);
-        source.x += 25;
-        destination.x = left + 331;
-        AddMenuSprite(parent, NameTemp, destination, source).modulate.a = MenuAlpha(blend_mode);
-    }
-
-    left = x + 120;
-    top = y + 58;
-    AddCharaName(parent, left, top, brightness, blend_mode);
-
-    left = x + 122;
-    top = y + 82;
+    // The name, and as its check is asked, how long it is by the lines under it.
+    const std::array<CTexture *, 4> sheets = {AlphaTex, KataTex, HiraTex, EuroTex};
+    int                             name_length = 10;
 
     if (NameSelect.area == NameSelectArea::Confirm) {
-        for (name_length = 10; name_length > 0; name_length--) {
-            if (CharaName[name_length - 1] != 0 && CharaName[name_length - 1] != 0xE6) {
-                break;
-            }
+        while (name_length > 0 && (CharaName[name_length - 1] == 0 || CharaName[name_length - 1] == 0xE6)) {
+            name_length--;
         }
     }
 
+    values.Set("letters", 10.0);
+    values.Set("lines", 10.0);
     for (int slot = 0; slot < 10; slot++) {
-        int underline_brightness = brightness;
-
-        if (NameSelect.area == NameSelectArea::Confirm && name_length <= slot) {
-            underline_brightness = 0x38;
-        }
-
-        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left, top, 18, 2), CRect_i_(470, 328, 18, 2), static_cast<u8>(underline_brightness), static_cast<u8>(underline_brightness), static_cast<u8>(underline_brightness), blend_mode);
-        left += 22;
+        const std::string letter = std::format("letters.{}.", slot);
+        int               cell_x = 0;
+        int               cell_y = 0;
+        const int         sheet = NameSheetCell(CharaName[slot], cell_x, cell_y);
+        values.Set(letter + "sheet", ui::node::GamePicture(sheets[static_cast<std::size_t>(sheet)]));
+        values.Set(letter + "cell", ui::node::Rect2{static_cast<float>(cell_x), static_cast<float>(cell_y), 22.0f, 22.0f});
+        values.Set(std::format("lines.{}.bright", slot), MenuGrey(slot < name_length ? brightness : 0x38, fade));
     }
 
-    int cursor_slot = NameSelect.name_pos;
-
-    if (cursor_slot >= 10) {
-        cursor_slot = 9;
-    }
-
-    left = x + 110 + cursor_slot * 22;
-    top = y + 48;
-
-    switch (NameSelect.state) {
-        case NameSelectState::FadeIn:
-        case NameSelectState::FadeOut:
-            break;
-        default:
-            if (NameSelect.area < NameSelectArea::Help) {
-                AddNameRegiWaku(parent, left, top, 30, brightness, blend_mode);
-                int bob_frame = NameSelect.frame - 15;
-
-                if (NameSelect.area >= NameSelectArea::Help) {
-                    bob_frame = 0;
-                }
-
-                top = (top - 20) + 4.0f * sinf(0.20943952f * (bob_frame % 31));
-                AddMenuSpriteColoured(parent, NameTemp, CRect_i_(left + 20, top, 24, 24), CRect_i_(488, 328, 24, 24), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-            }
-
-            break;
+    const bool has_slot = editing && NameSelect.state != NameSelectState::FadeIn && NameSelect.state != NameSelectState::FadeOut;
+    values.Set("has_slot", has_slot);
+    if (has_slot) {
+        const int             slot = std::clamp<int>(NameSelect.name_pos, 0, 9);
+        const ui::node::Rect2 name = NamePlace("name");
+        const ui::node::Rect2 frame = NamePlace(std::format("name/slot_frames/{}/slot_frame", slot));
+        const ui::node::Rect2 arrow = NamePlace(std::format("name/slot_arrows/{}/slot_arrow", slot));
+        const int             bob_frame = NameSelect.frame - 15;
+        SetNameFrame(values, "slot.frame.", static_cast<int>(frame.x - name.x), static_cast<int>(frame.y - name.y), static_cast<int>(frame.w), brightness, fade);
+        values.Set("slot.arrow", ui::node::Vec2{arrow.x - name.x, static_cast<float>(static_cast<int>(arrow.y + 4.0f * sinf(0.20943952f * (bob_frame % 31)))) - name.y});
     }
 }
 
@@ -476,34 +408,13 @@ s8 euro_code_linelimmit[5] = {2, 2, 1, 2, 1};
 
 namespace {
 
-/**
- * Draws the accented-character rows of the alphabet keyboard for one European language. PAL only.
- */
-void AddEuroSpecialFont(ui::node::Control &parent, int x, int y, int language, int brightness, int blend_mode) {
-    EuroTex = TexManager.GetTexture("euro", -1);
+// The accented-character rows of the alphabet keyboard for one European language. PAL only.
+void AddEuroKeys(std::vector<NameKey> &keys, int x, int y, int language) {
+    for (int key = 0; key < 26; key++) {
+        const int char_code = menu_euro_codetbl[language][0][key] - 0x104;
 
-    for (int row = 0; row < 2; row++) {
-        for (int column = 0; column < 13; column++) {
-            int key = column + row * 13;
-
-            if (key >= 26) {
-                break;
-            }
-
-            int char_code = menu_euro_codetbl[language][0][key] - 0x104;
-
-            if (char_code == -2) {
-                break;
-            }
-
-            if (char_code >= 0) {
-                int cell_x = (char_code % 10) * 22;
-                int cell_y = (char_code / 10) * 22;
-                int key_x = x + column * 34;
-                int key_y = y + row * 26;
-                AddMenuSpriteColoured(parent, EuroTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), 0, 0, 0, (blend_mode * 80) >> 7);
-                AddMenuSpriteColoured(parent, EuroTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(cell_x, cell_y, 22, 23), static_cast<u8>(brightness), static_cast<u8>(brightness), static_cast<u8>(brightness), blend_mode);
-            }
+        if (char_code >= 0) {
+            keys.push_back({x + key % 13 * 34, y + key / 13 * 26, EuroTex, (char_code % 10) * 22, (char_code / 10) * 22});
         }
     }
 }
@@ -524,184 +435,92 @@ s16 Get_NameTemp_PutX(int language, int tab) {
     return tab_x[language][tab];
 }
 
-/**
- * Draws the character keyboard the name is entered from.
- */
-void AddNameTemplete(ui::node::Control &parent, int x, int y, int brightness, int blend_mode) {
-    int input_mode = NameSelect.input_mode;
-    int pushed_tab = NameSelect.pushed_tab;
-    int draw_x = 0;
-    int draw_y = 0;
-    int tex_u = 0;
-    int tex_v = 0;
-    int i = 0;
-    int key_x = 0;
-    int key_y = 0;
-    s16 key_count[4] = {89, 88, 52, 40};
+// The keys of a kana keyboard, in columns and rows of its own. Japanese only.
+void AddKanaKeys(std::vector<NameKey> &keys, int input_mode) {
+    CTexture *sheet = input_mode == NAME_INPUT_KATAKANA ? KataTex : HiraTex;
+    const int count = input_mode == NAME_INPUT_KATAKANA ? 89 : 88;
+    int       x = -8;
+    int       y = 0;
 
-    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(x, y, 0x200, 0x100), CRect_i_(0, 0, 0x200, 0x100), brightness, brightness, brightness, blend_mode);
+    for (int key = 0; key < count; key++) {
+        keys.push_back({x, y, sheet, (key % 10) * 22, (key / 10) * 22});
 
-    int language = NameSelect.language;
-    int tab_height = 0x18;
-    u8  tab_width[7][11] = {
-        {78, 78, 44,  44,  60, 52, 24, 24, 48, 48, 112},
-        {0,  0,  176, 75,  74, 70, 24, 24, 48, 48, 112},
-        {0,  0,  96,  155, 74, 70, 24, 24, 48, 48, 112},
-        {0,  0,  92,  159, 76, 70, 24, 24, 48, 48, 112},
-        {0,  0,  103, 148, 74, 70, 24, 24, 48, 48, 112},
-        {0,  0,  94,  157, 75, 70, 24, 24, 48, 48, 112},
-        {0,  0,  86,  145, 95, 70, 24, 24, 48, 48, 112},
-    };
+        if (key < 0x23 && key != 0x1D) {
+            x += 0x26;
 
-    if (NameSelect.state == NameSelectState::TabFlash) {
-        draw_x = x + Get_NameTemp_PutX(language, pushed_tab);
-        draw_y = y + 6 + (pushed_tab / 6) * 27;
-
-        tex_u = 0;
-
-        if (pushed_tab < 6) {
-            i = 0;
-            tex_v = 0x148;
+            if (key % 5 == 4) {
+                x -= 0xBE;
+                y += 0x1A;
+            }
+        } else if (key >= 0x50) {
+            y += 0x1A;
         } else {
-            i = 6;
-            tex_v = 0x160;
+            switch (key) {
+                case 0x1D:
+                    x = 0xCA;
+                    y = 0;
+                    break;
+                case 0x23:
+                case 0x24:
+                case 0x2B:
+                case 0x2C:
+                    x += 0x4C;
+                    break;
+                case 0x31:
+                    x -= 0x72;
+                    y += 0x1A;
+                    break;
+                case 0x25:
+                case 0x2A:
+                case 0x2D:
+                    x -= 0x98;
+                    y += 0x1A;
+                    break;
+                case 0x36:
+                    y = 0;
+                    key = input_mode == NAME_INPUT_KATAKANA ? 0x50 : 0x4F;
+                    [[fallthrough]];
+                default:
+                    x += 0x26;
+                    break;
+            }
         }
-
-        for (; i < pushed_tab; i++) {
-            tex_u += tab_width[language][i];
-        }
-
-        if (pushed_tab == NAME_TAB_OK) {
-            draw_y += 4;
-            tab_height = 0x28;
-        }
-
-        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][pushed_tab], tab_height), CRect_i_(tex_u, tex_v, tab_width[language][pushed_tab], tab_height), brightness, brightness, brightness, blend_mode);
     }
+}
 
-    draw_x = x + Get_NameTemp_PutX(language, input_mode);
-    draw_y = y + 6;
+} // namespace
 
-    for (i = 0, tex_u = 0; i < input_mode; i++) {
-        tex_u += tab_width[language][i];
-    }
-
-    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(draw_x, draw_y, tab_width[language][input_mode], 0x18), CRect_i_(tex_u, 0x148, tab_width[language][input_mode], 0x18), brightness, brightness, brightness, blend_mode);
-
-    int       base_x = x + 0x38;
-    int       base_y = y + 0x54;
-    CTexture *texture = nullptr;
-
-    draw_y = base_y;
-
-    if (input_mode == NAME_INPUT_KATAKANA) {
-        texture = KataTex;
-    }
-
-    if (input_mode == NAME_INPUT_HIRAGANA) {
-        texture = HiraTex;
-    }
+std::vector<NameKey> NameKeys(int input_mode, int language) {
+    std::vector<NameKey> keys;
 
     switch (input_mode) {
         case NAME_INPUT_KATAKANA:
         case NAME_INPUT_HIRAGANA:
-            draw_x = base_x - 8;
-
-            for (int key = 0; key < key_count[input_mode]; key++) {
-                tex_u = (key % 10) * 22;
-                tex_v = (key / 10) * 22;
-
-                CRect_i_ tex_rect(tex_u, tex_v, 22, 23);
-
-                AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x + 1, draw_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
-                AddMenuSpriteColoured(parent, texture, CRect_i_(draw_x, draw_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
-
-                if (key < 0x23 && key != 0x1D) {
-                    draw_x += 0x26;
-
-                    if (key % 5 == 4) {
-                        draw_x -= 0xBE;
-                        draw_y += 0x1A;
-                    }
-                } else if (key >= 0x50) {
-                    draw_y += 0x1A;
-                } else {
-                    switch (key) {
-                        case 0x1D:
-                            draw_x = base_x + 0xCA;
-                            draw_y = base_y;
-                            break;
-                        case 0x23:
-                        case 0x24:
-                        case 0x2B:
-                        case 0x2C:
-                            draw_x += 0x4C;
-                            break;
-                        case 0x31:
-                            draw_x -= 0x72;
-                            draw_y += 0x1A;
-                            break;
-                        case 0x25:
-                        case 0x2A:
-                        case 0x2D:
-                            draw_x -= 0x98;
-                            draw_y += 0x1A;
-                            break;
-                        case 0x36:
-                            draw_y = base_y;
-
-                            if (input_mode == NAME_INPUT_KATAKANA) {
-                                key = 0x50;
-                            }
-
-                            if (input_mode == NAME_INPUT_HIRAGANA) {
-                                key = 0x4F;
-                            }
-
-                            [[fallthrough]];
-                        default:
-                            draw_x += 0x26;
-                            break;
-                    }
-                }
-            }
-
+            AddKanaKeys(keys, input_mode);
             break;
-        case NAME_INPUT_ALPHABET:
-            draw_x = base_x - 0xE;
-
+        case NAME_INPUT_ALPHABET: {
+            constexpr int x = -0xE;
             // The European keyboards move up to make room for their accented rows.
-            if (NameSelect.language > LANG_ENGLISH_UK) {
-                base_y += euro_code_linelimmit[NameSelect.language - 2] * -3;
-            }
+            const bool european = language > LANG_ENGLISH_UK;
+            const int  y = european ? euro_code_linelimmit[language - 2] * -3 : 0;
 
             for (int key = 0; key < 0x34; key++) {
-                tex_u = (key % 10) * 22;
-                tex_v = (key / 10) * 22;
-
-                CRect_i_ tex_rect(tex_u, tex_v, 22, 23);
-                key_x = draw_x + (key % 13) * 34;
-
-                key_y = base_y + (key / 13) * 26;
-                AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x + 1, key_y + 1, 22, 22), tex_rect, 0, 0, 0, (blend_mode * 0x50) >> 7);
-                AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x, key_y, 22, 22), tex_rect, brightness, brightness, brightness, blend_mode);
+                keys.push_back({x + (key % 13) * 34, y + (key / 13) * 26, AlphaTex, (key % 10) * 22, (key / 10) * 22});
             }
 
-            if (NameSelect.language > LANG_ENGLISH_UK) {
-                AddEuroSpecialFont(parent, draw_x, key_y + 26, NameSelect.language - 2, brightness, blend_mode);
+            if (european) {
+                EuroTex = TexManager.GetTexture("euro", -1);
+                AddEuroKeys(keys, x, y + 4 * 26, language - 2);
             }
 
             break;
+        }
         case NAME_INPUT_SYMBOL:
-            for (int key = 0; key < key_count[3]; key++) {
-                int cell_no = menu_kigoutbl[key] + 2;
+            for (int key = 0; key < 40; key++) {
+                const int cell = menu_kigoutbl[key] + 2;
 
-                if (cell_no >= 0) {
-                    tex_u = (cell_no % 10) * 22;
-                    tex_v = (cell_no / 10) * 22 + 0x6E;
-                    key_x = base_x + (key % 10) * 38;
-                    key_y = base_y + (key / 10) * 26;
-                    AddMenuSpriteColoured(parent, AlphaTex, CRect_i_(key_x, key_y, 22, 22), CRect_i_(tex_u, tex_v, 22, 23), brightness, brightness, brightness, blend_mode);
+                if (cell >= 0) {
+                    keys.push_back({(key % 10) * 38, (key / 10) * 26, AlphaTex, (cell % 10) * 22, (cell / 10) * 22 + 0x6E, false});
                 }
             }
 
@@ -709,6 +528,72 @@ void AddNameTemplete(ui::node::Control &parent, int x, int y, int brightness, in
         default:
             break;
     }
+
+    return keys;
+}
+
+namespace {
+
+// The values of the keyboard the name is entered from: the tab of the keys being shown, one pushed, and the keys.
+void SetNameKeyboard(ui::node::ScreenValues &values, int fade) {
+    static constexpr std::array<std::array<int, 11>, 7> kTabWidths = {
+        {{78, 78, 44, 44, 60, 52, 24, 24, 48, 48, 112},
+         {0, 0, 176, 75, 74, 70, 24, 24, 48, 48, 112},
+         {0, 0, 96, 155, 74, 70, 24, 24, 48, 48, 112},
+         {0, 0, 92, 159, 76, 70, 24, 24, 48, 48, 112},
+         {0, 0, 103, 148, 74, 70, 24, 24, 48, 48, 112},
+         {0, 0, 94, 157, 75, 70, 24, 24, 48, 48, 112},
+         {0, 0, 86, 145, 95, 70, 24, 24, 48, 48, 112}}
+    };
+    const int   language = NameSelect.language;
+    const auto &widths = kTabWidths[static_cast<std::size_t>(language)];
+    // A tab's picture pushed or shown, in its row of them, and its place.
+    const auto set_tab = [&](const char *name, int tab, int down) {
+        const int first = tab < 6 ? 0 : 6;
+        int       u = 0;
+
+        for (int i = first; i < tab; i++) {
+            u += widths[static_cast<std::size_t>(i)];
+        }
+
+        const auto  width = static_cast<float>(widths[static_cast<std::size_t>(tab)]);
+        const float height = down != 0 ? 40.0f : 24.0f;
+        values.Set(name, ui::node::Rect2{static_cast<float>(Get_NameTemp_PutX(language, tab)), static_cast<float>(6 + (tab / 6) * 27 + down), width, height});
+        values.Set(std::string(name) + "_cell", ui::node::Rect2{static_cast<float>(u), tab < 6 ? 328.0f : 352.0f, width, height});
+    };
+
+    const bool pushed = NameSelect.state == NameSelectState::TabFlash;
+    values.Set("is_pushed", pushed);
+    if (pushed) {
+        set_tab("pushed", NameSelect.pushed_tab, NameSelect.pushed_tab == NAME_TAB_OK ? 4 : 0);
+    }
+    set_tab("tab", NameSelect.input_mode, 0);
+
+    struct KeyNames {
+        std::string place, sheet, cell, has_shadow, shadow;
+    };
+    static const std::array<KeyNames, 90> kKeys = [] {
+        std::array<KeyNames, 90> names;
+        for (std::size_t i = 0; i < names.size(); i++) {
+            const std::string key = std::format("keys.{}.", i);
+            names[i] = {key + "place", key + "sheet", key + "cell", key + "has_shadow", key + "shadow"};
+        }
+        return names;
+    }();
+    // A key's shadow fades with the keyboard, by the game's own rounding of the two.
+    const ui::node::Color      shadow{0.0f, 0.0f, 0.0f, fade > 0 ? MenuAlpha((fade * 0x50) >> 7) / MenuAlpha(fade) : 0.0f};
+    const std::vector<NameKey> keys = NameKeys(NameSelect.input_mode, language);
+    const std::size_t          count = std::min(keys.size(), kKeys.size());
+    for (std::size_t i = 0; i < count; i++) {
+        const NameKey  &key = keys[i];
+        const KeyNames &names = kKeys[i];
+        values.Set(names.place, ui::node::Vec2{static_cast<float>(key.x), static_cast<float>(key.y)});
+        values.Set(names.sheet, ui::node::GamePicture(key.sheet));
+        values.Set(names.cell, ui::node::Rect2{static_cast<float>(key.u), static_cast<float>(key.v), 22.0f, 23.0f});
+        values.Set(names.has_shadow, key.shadow);
+        values.Set(names.shadow, shadow);
+    }
+    values.Set("keys", static_cast<double>(count));
 }
 
 /**
@@ -767,10 +652,172 @@ NameCheckResult CheckName() {
 
 } // namespace
 
-void NameEnterDraw() {
-    float cursor_x = 0.0f;
-    float cursor_y = 0.0f;
+ui::node::Vec2 NameEntryMoved(std::string_view part) {
+    const ui::node::Rect2 at = NamePlace(part);
+    return part == "name" ? ui::node::Vec2{at.x - 62.0f, at.y - 54.0f} : ui::node::Vec2{at.x - 66.0f, at.y - 158.0f};
+}
 
+ui::node::Rect2 NameEntryWindow(int area) {
+    return NamePlace(area == static_cast<int>(NameSelectArea::Confirm)       ? "confirm_window"
+                     : area == static_cast<int>(NameSelectArea::EmptyNotice) ? "empty_window"
+                                                                             : "help_window");
+}
+
+namespace {
+
+// Where the hand goes for the key or tab the cursor is on.
+ui::node::Vec2 NameCursorPlace() {
+    const ui::node::Vec2 moved = KeyboardMoved();
+    float                x = 0.0f;
+    float                y = 0.0f;
+
+    switch (NameSelect.area) {
+        case NameSelectArea::Tabs:
+            switch (NameSelect.language) {
+                case LANG_JAPANESE: {
+                    constexpr std::array<s16, 11> tab_x = {88, 160, 252, 310, 358, 420, 88, 114, 154, 216, 268};
+                    x = tab_x[static_cast<std::size_t>(NameSelect.cursor)];
+                    break;
+                }
+                case LANG_ENGLISH_US: {
+                    constexpr std::array<s16, 11> tab_x = {88, 88, 88, 256, 350, 436, 88, 114, 154, 216, 268};
+                    x = tab_x[static_cast<std::size_t>(NameSelect.cursor)];
+                    break;
+                }
+                default:
+                    x = (66.0f + Get_NameTemp_PutX(NameSelect.language, NameSelect.cursor)) - 28.0f;
+                    break;
+            }
+
+            y = NameSelect.cursor >= NAME_TAB_LEFT ? 188.0f : NameSelect.cursor == NAME_TAB_OK ? 168.0f : 164.0f;
+            break;
+        case NameSelectArea::Keyboard: {
+            const int keys_per_row = InputModeOrikaeshi[NameSelect.input_mode];
+            const int step_x = InputModeMovetbl[NameSelect.input_mode][0];
+            const int step_y = InputModeMovetbl[NameSelect.input_mode][1];
+            const int column = NameSelect.cursor % keys_per_row;
+
+            x = step_x * column + 0x62;
+            y = step_y * (NameSelect.cursor / keys_per_row) + 0xEE;
+
+            if (NameSelect.input_mode < NAME_INPUT_ALPHABET) {
+                x -= 8.0f;
+
+                if (column > 4) {
+                    x += 20.0f;
+                }
+
+                if (NameSelect.side_row > 0) {
+                    x = step_x * keys_per_row + 0x6E;
+                    y = step_y * (NameSelect.side_row - 1) + 0xEE;
+                }
+            }
+
+            if (NameSelect.input_mode == NAME_INPUT_ALPHABET) {
+                x -= 14.0f;
+
+                if (NameSelect.language > LANG_ENGLISH_UK) {
+                    y += euro_code_linelimmit[NameSelect.language - 2] * -3;
+                }
+            }
+
+            break;
+        }
+        default:
+            return {0.0f, 0.0f};
+    }
+
+    return {x + moved.x, y + moved.y};
+}
+
+// The values of the screen (game:name_entry), its cursor eased and swaying a tick on.
+void SetNameEntry(ui::node::ScreenValues &values, int brightness, int fade) {
+    const bool asking = NameSelect.area >= NameSelectArea::Help;
+
+    values.Set("alpha", static_cast<double>(MenuAlpha(fade)));
+    values.Set("bright", MenuGrey(brightness, fade));
+    SetNameTop(values, asking ? 0x80 : brightness, fade);
+    SetNameKeyboard(values, fade);
+
+    const ui::node::Vec2 cursor = NameCursorPlace();
+
+    if (!asking) {
+        if (abs(static_cast<int>(cursor.x - NameSelect.cursor_x)) < 0x144) {
+            NameSelect.cursor_x += (cursor.x - NameSelect.cursor_x) / 4.0f;
+            NameSelect.cursor_y += (cursor.y - NameSelect.cursor_y) / 4.0f;
+        } else {
+            NameSelect.cursor_x = cursor.x;
+        }
+    }
+
+    const bool fading = NameSelect.state == NameSelectState::FadeIn || NameSelect.state == NameSelectState::FadeOut;
+    const bool has_frame = !fading && NameSelect.area == NameSelectArea::Keyboard && 230.0f + KeyboardMoved().y <= NameSelect.cursor_y;
+    values.Set("has_cursor_frame", has_frame);
+    if (has_frame) {
+        SetNameFrame(values, "cursor_frame.", static_cast<int>(16.0f + cursor.x), static_cast<int>(cursor.y - 6.0f), 0x1C, brightness, fade);
+    }
+
+    const bool has_hand = !fading && NameSelect.area < NameSelectArea::EmptyNotice;
+    values.Set("has_hand", has_hand);
+    if (!fading) {
+        // The hand sways on its own counter, which holds still while a tab flashes.
+        static int sway_frame = 0;
+
+        if (NameSelect.state != NameSelectState::TabFlash) {
+            sway_frame++;
+        }
+
+        if (sway_frame > 100000) {
+            sway_frame = 0;
+        }
+
+        values.Set("hand", ui::node::Vec2{static_cast<float>(static_cast<int>(NameSelect.cursor_x + 5.0f * cosf(0.07853981852531433f * static_cast<float>(sway_frame)))),
+                                          static_cast<float>(static_cast<int>(NameSelect.cursor_y + 3.0f * sinf(0.13089969754219055f * static_cast<float>(sway_frame))))});
+        values.Set("hand_shadow", MenuGrey(0, (fade * 0x50) >> 7));
+    }
+
+    NameSelect.frame++;
+
+    if (NameSelect.frame > 80000) {
+        NameSelect.frame = 0;
+    }
+
+    // The help beside the face, and over it all what the screen asks or says.
+    const ui::node::Rect2 help = NamePlace("help_message");
+    CommonMenuMes3.text_x = static_cast<int>(help.x);
+    CommonMenuMes3.text_y = static_cast<int>(help.y);
+    values.Set("is_asking", asking);
+    if (asking) {
+        const ui::node::Rect2 window = NameEntryWindow(static_cast<int>(NameSelect.area));
+        values.Set("question", window);
+        CommonMenuMes2.text_x = static_cast<int>(window.x) + 0x10;
+        CommonMenuMes2.text_y = static_cast<int>(window.y) + 0xE;
+    }
+
+    // The messages stay the game's windows until message windows are on the framework.
+    values.Set("messages", ui::node::ScreenStep([fade](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(CommonMenuMes2.tex_block);
+                   CommonMenuMes3.edge_alpha = fade;
+                   CommonMenuMes3.Step();
+                   CommonMenuMes3.DrawMesWin();
+
+                   switch (NameSelect.area) {
+                       case NameSelectArea::Help:
+                       case NameSelectArea::Confirm:
+                       case NameSelectArea::EmptyNotice:
+                           CommonMenuMes2.edge_alpha = fade;
+                           CommonMenuMes2.Step();
+                           CommonMenuMes2.DrawMesWin();
+                           break;
+                       default:
+                           break;
+                   }
+               }));
+}
+
+} // namespace
+
+void NameEnterDraw() {
     setbilinear(0);
 
     if (NameSelect.chara_no != 0) {
@@ -828,7 +875,6 @@ void NameEnterDraw() {
         }
     }
 
-    int language = NameSelect.language;
     MenuTextureReload(NameSelect.texture_block);
     int chara_no = NameSelect.chara_no;
     int fade = 0x80;
@@ -854,192 +900,9 @@ void NameEnterDraw() {
     }
 
     if (NameSelect.loaded != 0) {
-        ui::node::Root     root;
-        ui::node::Control &parent = root.Content();
-
-        AddMenuReload(parent, NameSelect.texture_block);
-        AddMenuSprite(parent, NameTemp, CRect_i_(0x30, 0x21, 0x3C, 0x27), CRect_i_(0x1C0, 0x100, 0x3C, 0x28)).modulate.a = MenuAlpha(fade);
-        AddMenuSprite(parent, NameTemp, CRect_i_(0x6E, 0x24, 0xAE, 0x1F), CRect_i_(0xC0, 0x178, 0xAE, 0x20)).modulate.a = MenuAlpha(fade);
-
-        int name_color = brightness;
-
-        if (NameSelect.area >= NameSelectArea::Help) {
-            name_color = 0x80;
-        }
-
-        AddCharaNameUp(parent, 0x3E, 0x36, name_color, fade);
-        AddNameTemplete(parent, 0x42, 0x9E, brightness, fade);
-
-        switch (NameSelect.area) {
-            case NameSelectArea::Tabs:
-                switch (language) {
-                    case LANG_JAPANESE: {
-                        s16 tab_x[11] = {88, 160, 252, 310, 358, 420, 88, 114, 154, 216, 268};
-                        cursor_x = tab_x[NameSelect.cursor];
-                        break;
-                    }
-                    case LANG_ENGLISH_US: {
-                        s16 tab_x[11] = {88, 88, 88, 256, 350, 436, 88, 114, 154, 216, 268};
-                        cursor_x = tab_x[NameSelect.cursor];
-                        break;
-                    }
-                    default:
-                        cursor_x = (66.0f + Get_NameTemp_PutX(NameSelect.language, NameSelect.cursor)) - 28.0f;
-                        break;
-                }
-
-                if (NameSelect.cursor < NAME_TAB_LEFT) {
-                    cursor_y = 164.0f;
-
-                    if (NameSelect.cursor == NAME_TAB_OK) {
-                        cursor_y += 4.0f;
-                    }
-                } else {
-                    cursor_y = 188.0f;
-                }
-
-                break;
-            case NameSelectArea::Keyboard: {
-                int keys_per_row = InputModeOrikaeshi[NameSelect.input_mode];
-                int step_x = InputModeMovetbl[NameSelect.input_mode][0];
-                int step_y = InputModeMovetbl[NameSelect.input_mode][1];
-                int cursor_key = NameSelect.cursor;
-                int column = cursor_key % keys_per_row;
-
-                cursor_x = step_x * column + 0x62;
-                cursor_y = step_y * (cursor_key / keys_per_row) + 0xEE;
-
-                if (NameSelect.input_mode < NAME_INPUT_ALPHABET) {
-                    cursor_x -= 8.0f;
-
-                    if (column > 4) {
-                        cursor_x += 20.0f;
-                    }
-
-                    if (NameSelect.side_row > 0) {
-                        cursor_x = step_x * keys_per_row + 0x6E;
-                        cursor_y = step_y * (NameSelect.side_row - 1) + 0xEE;
-                    }
-                }
-
-                if (NameSelect.input_mode == NAME_INPUT_ALPHABET) {
-                    cursor_x -= 14.0f;
-
-                    if (NameSelect.language > LANG_ENGLISH_UK) {
-                        cursor_y += euro_code_linelimmit[NameSelect.language - 2] * -3;
-                    }
-                }
-
-                break;
-            }
-            default:
-                break;
-        }
-
-        if (NameSelect.area < NameSelectArea::Help) {
-            if (abs(static_cast<int>(cursor_x - NameSelect.cursor_x)) < 0x144) {
-                NameSelect.cursor_x += (cursor_x - NameSelect.cursor_x) / 4.0f;
-                NameSelect.cursor_y += (cursor_y - NameSelect.cursor_y) / 4.0f;
-            } else {
-                NameSelect.cursor_x = cursor_x;
-            }
-        }
-
-        switch (NameSelect.state) {
-            case NameSelectState::FadeIn:
-            case NameSelectState::FadeOut:
-                break;
-            default: {
-                if (NameSelect.area == NameSelectArea::Keyboard && 230.0f <= NameSelect.cursor_y) {
-                    AddNameRegiWaku(parent, static_cast<int>(16.0f + cursor_x), static_cast<int>(cursor_y - 6.0f), 0x1C, brightness, fade);
-                }
-
-                // The hand sways on its own counter, which holds still while a tab flashes.
-                static int sway_frame = 0;
-
-                if (NameSelect.state != NameSelectState::TabFlash) {
-                    sway_frame++;
-                }
-
-                if (sway_frame > 100000) {
-                    sway_frame = 0;
-                }
-
-                cursor_x = NameSelect.cursor_x + 5.0f * cosf(0.07853981852531433f * static_cast<float>(sway_frame));
-                cursor_y = NameSelect.cursor_y + 3.0f * sinf(0.13089969754219055f * static_cast<float>(sway_frame));
-
-                if (NameSelect.area < NameSelectArea::EmptyNotice) {
-                    CRect_i_ hand_rect(0x1C0, 0x128, 0x20, 0x20);
-
-                    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(static_cast<int>(2.0f + cursor_x), static_cast<int>(2.0f + cursor_y), 0x20, 0x20), hand_rect, 0, 0, 0, (fade * 0x50) >> 7);
-                    AddMenuSpriteColoured(parent, NameTemp, CRect_i_(static_cast<int>(cursor_x), static_cast<int>(cursor_y), 0x20, 0x20), hand_rect, brightness, brightness, brightness, fade);
-                }
-
-                break;
-            }
-        }
-
-        NameSelect.frame++;
-
-        if (NameSelect.frame > 80000) {
-            NameSelect.frame = 0;
-        }
-
-        CommonMenuMes3.text_x = 0x1B6;
-        CommonMenuMes3.text_y = 0x58;
-        AddMenuSpriteColoured(parent, NameTemp, CRect_i_(0x1A3, 0x46, 0xB8, 0x51), CRect_i_(0, 0x178, 0xC0, 0x61), 0x64, 0x64, 0x64, fade);
-
-        if (NameSelect.area >= NameSelectArea::Help) {
-            int win_x = 0xAE;
-            int win_y = 0xAA;
-            int win_width = 0x12C;
-
-            switch (NameSelect.area) {
-                case NameSelectArea::Confirm:
-                    win_x = 0xD8;
-                    win_y = 0xB8;
-                    win_width = 0xDA;
-                    break;
-                case NameSelectArea::EmptyNotice:
-                    win_x = 0xBA;
-                    win_y = 0xB8;
-                    win_width = 0x116;
-                    break;
-                default:
-                    break;
-            }
-
-            AddMenuSpriteColoured(parent, NameTemp, CRect_i_(win_x, win_y, win_width, 0x60), CRect_i_(0, 0x178, 0xC0, 0x61), 0x64, 0x64, 0x64, fade);
-            CommonMenuMes2.text_x = win_x + 0x10;
-            CommonMenuMes2.text_y = win_y + 0xE;
-        }
-
-        // The messages stay the game's windows until message windows are on the framework.
-        AddMenuDraw(parent, [fade] {
-            MenuTextureReload(CommonMenuMes2.tex_block);
-            CommonMenuMes3.edge_alpha = fade;
-            CommonMenuMes3.Step();
-            CommonMenuMes3.DrawMesWin();
-
-            switch (NameSelect.area) {
-                case NameSelectArea::Help:
-                case NameSelectArea::Confirm:
-                case NameSelectArea::EmptyNotice:
-                    CommonMenuMes2.edge_alpha = fade;
-                    CommonMenuMes2.Step();
-                    CommonMenuMes2.DrawMesWin();
-                    break;
-                default:
-                    break;
-            }
-        });
-
+        SetNameEntry(NameScreen().Values(), brightness, fade);
         // Drawn before the state below, which can let the screen's textures go as it closes.
-        root.Layout();
-        {
-            ui::node::RenderCanvas canvas;
-            root.Draw(canvas);
-        }
+        DrawGameScreen(NameScreen());
 
         setbilinear(0);
 

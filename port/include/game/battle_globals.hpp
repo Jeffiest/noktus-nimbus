@@ -1,8 +1,14 @@
 #pragma once
 
+#include <string_view>
 #include <vector>
 
 #include "common.h"
+
+namespace dc::ui::node {
+struct Vec2;
+struct Rect2;
+} // namespace dc::ui::node
 
 namespace dc::game {
 
@@ -29,6 +35,30 @@ void ExitNameEnterFunc();
  * Draws the name-entry screen.
  */
 void NameEnterDraw();
+
+/**
+ * A key of the Register Name screen's keyboard: where it stands from the first one, its cell of a sheet (22 by 23), and whether it's over its shadow.
+ */
+struct NameKey {
+    int       x = 0;
+    int       y = 0;
+    CTexture *sheet = nullptr;
+    int       u = 0;
+    int       v = 0;
+    bool      shadow = true;
+};
+
+/**
+ * The keys of one of the keyboards (NAME_SELECT::input_mode), in the order the game numbers them, as a language lays them out.
+ */
+std::vector<NameKey> NameKeys(int input_mode, int language);
+
+/**
+ * How far the Register Name screen's scene (game:name_entry) has its keyboard ("keyboard") or its name ("name") from where the screen's own numbers do,
+ * and where it has the window of what the screen asks or says in an area (NameSelect's).
+ */
+ui::node::Vec2  NameEntryMoved(std::string_view part);
+ui::node::Rect2 NameEntryWindow(int area);
 
 /**
  * Moves the cursor across the keyboard, enters a character and reports 1 once the screen has closed.

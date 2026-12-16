@@ -10,6 +10,7 @@
 #include "platform/input.hpp"
 #include "rect.hpp"
 #include "ui/menu_pointer.hpp"
+#include "ui/node/types.hpp"
 #include "ui/name_mouse_layout.hpp"
 
 namespace dc::ui {
@@ -87,6 +88,18 @@ Screen CurrentScreen() {
     return screen;
 }
 
+// What the point is over, the scene's keyboard and name each where the scene has them.
+Hit HitOn(const Screen &screen, float x, float y) {
+    const node::Vec2 keyboard = NameEntryMoved("keyboard");
+    const Hit        key = HitTest(screen, x - keyboard.x, y - keyboard.y);
+    if (key.kind == Kind::Key || key.kind == Kind::Tab) {
+        return key;
+    }
+    const node::Vec2 name = NameEntryMoved("name");
+    const Hit        slot = HitTest(screen, x - name.x, y - name.y);
+    return slot.kind == Kind::Slot ? slot : Hit{};
+}
+
 // Puts the game's cursor on a key or tab, and tells whether that moved it.
 bool PutCursorOn(const Hit &hit) {
     int area = hit.kind == Kind::Tab ? kAreaTabs : kAreaKeyboard;
@@ -133,10 +146,12 @@ void NameMouseUpdate() {
     if (area >= kAreaHelp) {
         // A message is up. The confirm dialog's Yes and No are its Cross and Circle; the others close
         // on a click anywhere in their window.
-        bool inside = DialogRect(area).Contains(x, y);
+        const node::Rect2 window = NameEntryWindow(area);
+        const bool        inside = x >= window.x && x < window.Right() && y >= window.y && y < window.Bottom();
         int  pressed = 0;
         if (area == kAreaConfirm) {
-            int choice = ConfirmChoice(x, y);
+            const Rect told = DialogRect(area);
+            int        choice = ConfirmChoice(x - window.x + static_cast<float>(told.left), y - window.y + static_cast<float>(told.top));
             if ((take.clicked & kMouseLeft) != 0 && choice != 0) {
                 pressed = choice > 0 ? kInputCross : kInputCircle;
             }
@@ -151,7 +166,7 @@ void NameMouseUpdate() {
     }
 
     Screen screen = CurrentScreen();
-    Hit    hit = HitTest(screen, x, y);
+    Hit    hit = HitOn(screen, x, y);
 
     if (take.wheel != 0.0f) {
         // Over the name the wheel moves the text cursor, elsewhere it turns the keyboard tabs. Away

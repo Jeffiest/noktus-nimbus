@@ -1,0 +1,95 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:name_entry",
+  "root": {
+    "type": "control", "name": "name_entry", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "heading", "position": [48, 33],
+        "bind": { "alpha": "alpha" }, "children": [
+          { "type": "texture_rect", "name": "icon", "picture": "retail:nametemp", "region": [448, 256, 60, 40], "expand": true, "position": [0, 0], "size": [60, 39] },
+          { "type": "texture_rect", "name": "title", "picture": "retail:nametemp", "region": [192, 376, 174, 32], "expand": true, "position": [62, 3], "size": [174, 31] }
+        ] },
+      { "type": "control", "name": "name", "position": [62, 54], "children": [
+          { "type": "texture_rect", "name": "face", "picture": "retail:charaface", "region": [0, 0, 106, 106], "expand": true, "position": [-2, 14], "size": [88, 88],
+            "bind": { "region": "face", "alpha": "alpha" } },
+          { "type": "control", "name": "window", "position": [100, 30],
+            "bind": { "alpha": "alpha" }, "children": [
+              { "type": "texture_rect", "name": "top_left", "picture": "retail:window", "region": [48, 0, 24, 24], "expand": true, "position": [0, 0], "size": [24, 24] },
+              { "type": "texture_rect", "name": "left", "picture": "retail:window", "region": [24, 24, 24, 24], "expand": true, "position": [0, 24], "size": [24, 24] },
+              { "type": "texture_rect", "name": "bottom_left", "picture": "retail:window", "region": [24, 48, 24, 24], "expand": true, "position": [0, 48], "size": [24, 24] },
+              { "type": "texture_rect", "name": "top", "picture": "retail:window", "region": [48, 0, 24, 24], "expand": true, "position": [24, 0], "size": [206, 24] },
+              { "type": "texture_rect", "name": "middle", "picture": "retail:window", "region": [48, 24, 24, 24], "expand": true, "position": [24, 24], "size": [206, 24] },
+              { "type": "texture_rect", "name": "bottom", "picture": "retail:window", "region": [48, 48, 24, 24], "expand": true, "position": [24, 48], "size": [206, 24] },
+              { "type": "texture_rect", "name": "top_right", "picture": "retail:window", "region": [72, 0, 24, 24], "expand": true, "position": [230, 0], "size": [24, 24] },
+              { "type": "texture_rect", "name": "right", "picture": "retail:window", "region": [72, 24, 24, 24], "expand": true, "position": [230, 24], "size": [24, 24] },
+              { "type": "texture_rect", "name": "bottom_right", "picture": "retail:window", "region": [72, 48, 24, 24], "expand": true, "position": [230, 48], "size": [24, 24] }
+            ] },
+          { "type": "control", "name": "bar", "position": [95, 30],
+            "bind": { "modulate": "name_bright" }, "children": [
+              { "type": "texture_rect", "name": "left", "picture": "retail:nametemp", "region": [0, 256, 26, 24], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [26, 23] },
+              { "type": "texture_rect", "name": "middle", "picture": "retail:nametemp", "region": [26, 256, 172, 24], "expand": true, "call": "menu_coloured", "position": [26, 0], "size": [210, 23] },
+              { "type": "texture_rect", "name": "right", "picture": "retail:nametemp", "region": [198, 256, 26, 24], "expand": true, "call": "menu_coloured", "position": [236, 0], "size": [26, 23] }
+            ] },
+          { "type": "game_draw", "name": "person", "position": [228, 28],
+            "bind": { "draw": "person" } },
+          { "type": "control", "name": "arrows", "position": [87, 39],
+            "bind": { "visible": "is_editing", "alpha": "alpha" }, "children": [
+              { "type": "texture_rect", "name": "left", "picture": "retail:nametemp", "region": [24, 472, 24, 24], "expand": true, "position": [0, 0], "size": [24, 24] },
+              { "type": "texture_rect", "name": "right", "picture": "retail:nametemp", "region": [49, 472, 24, 24], "expand": true, "position": [242, 0], "size": [24, 24] }
+            ] },
+          { "type": "control", "name": "written", "position": [120, 58],
+            "bind": { "modulate": "name_bright" }, "children": [
+              { "type": "texture_rect", "name": "letter", "region": [0, 0, 22, 22], "expand": true, "call": "menu_coloured", "repeat": { "over": "letters", "max": 10, "step": [22, 0] }, "position": [0, 0], "size": [22, 22],
+                "bind": { "picture": "sheet", "region": "cell" } }
+            ] },
+          { "type": "texture_rect", "name": "line", "picture": "retail:nametemp", "region": [470, 328, 18, 2], "expand": true, "call": "menu_coloured", "repeat": { "over": "lines", "max": 10, "step": [22, 0] }, "position": [122, 82], "size": [18, 2],
+            "bind": { "modulate": "bright" } },
+          { "type": "control", "name": "slot", "position": [0, 0],
+            "bind": { "visible": "has_slot" }, "children": [
+              { "type": "scene", "name": "frame", "scene": "game:name_frame", "values": "slot.frame", "position": [0, 0], "size": [30, 30] },
+              { "type": "texture_rect", "name": "arrow", "picture": "retail:nametemp", "region": [488, 328, 24, 24], "expand": true, "call": "menu_coloured", "position": [130, 28], "size": [24, 24],
+                "bind": { "position": "slot.arrow", "modulate": "name_bright" } }
+            ] },
+          { "type": "control", "name": "slot_frame", "repeat": { "over": "slot_frames", "max": 10, "step": [22, 0] }, "position": [110, 48], "size": [30, 30] },
+          { "type": "control", "name": "slot_arrow", "repeat": { "over": "slot_arrows", "max": 10, "step": [22, 0] }, "position": [130, 28], "size": [24, 24] }
+        ] },
+      { "type": "control", "name": "keyboard", "position": [66, 158],
+        "bind": { "modulate": "bright" }, "children": [
+          { "type": "texture_rect", "name": "plate", "picture": "retail:nametemp", "region": [0, 0, 512, 256], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [512, 256] },
+          { "type": "texture_rect", "name": "pushed", "picture": "retail:nametemp", "region": [0, 328, 24, 24], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [24, 24],
+            "bind": { "visible": "is_pushed", "rect": "pushed", "region": "pushed_cell" } },
+          { "type": "texture_rect", "name": "tab", "picture": "retail:nametemp", "region": [0, 328, 24, 24], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [24, 24],
+            "bind": { "rect": "tab", "region": "tab_cell" } },
+          { "type": "control", "name": "keys", "position": [56, 84], "children": [
+              { "type": "control", "name": "key", "repeat": { "over": "keys", "max": 90 }, "position": [0, 0],
+                "bind": { "position": "place" }, "children": [
+                  { "type": "texture_rect", "name": "shadow", "region": [0, 0, 22, 23], "expand": true, "call": "menu_coloured", "position": [1, 1], "size": [22, 22],
+                    "bind": { "visible": "has_shadow", "picture": "sheet", "region": "cell", "modulate": "shadow" } },
+                  { "type": "texture_rect", "name": "letter", "region": [0, 0, 22, 23], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [22, 22],
+                    "bind": { "picture": "sheet", "region": "cell" } }
+                ] }
+            ] }
+        ] },
+      { "type": "scene", "name": "cursor_frame", "scene": "game:name_frame", "values": "cursor_frame", "position": [0, 0], "size": [28, 28],
+        "bind": { "visible": "has_cursor_frame" } },
+      { "type": "control", "name": "hand", "position": [0, 0],
+        "bind": { "position": "hand", "visible": "has_hand" }, "children": [
+          { "type": "texture_rect", "name": "shadow", "picture": "retail:nametemp", "region": [448, 296, 32, 32], "expand": true, "call": "menu_coloured", "position": [2, 2], "size": [32, 32],
+            "bind": { "modulate": "hand_shadow" } },
+          { "type": "texture_rect", "name": "hand", "picture": "retail:nametemp", "region": [448, 296, 32, 32], "expand": true, "call": "menu_coloured", "position": [0, 0], "size": [32, 32],
+            "bind": { "modulate": "bright" } }
+        ] },
+      { "type": "texture_rect", "name": "help", "picture": "retail:nametemp", "region": [0, 376, 192, 97], "expand": true, "call": "menu_coloured", "modulate": [199.21875, 199.21875, 199.21875], "position": [419, 70], "size": [184, 81],
+        "bind": { "alpha": "alpha" } },
+      { "type": "texture_rect", "name": "question", "picture": "retail:nametemp", "region": [0, 376, 192, 97], "expand": true, "call": "menu_coloured", "modulate": [199.21875, 199.21875, 199.21875], "position": [174, 170], "size": [300, 96],
+        "bind": { "visible": "is_asking", "rect": "question", "alpha": "alpha" } },
+      { "type": "game_draw", "name": "messages", "position": [0, 0],
+        "bind": { "draw": "messages" } },
+      { "type": "control", "name": "help_message", "position": [438, 88], "size": [0, 0] },
+      { "type": "control", "name": "help_window", "position": [174, 170], "size": [300, 96] },
+      { "type": "control", "name": "confirm_window", "position": [216, 184], "size": [218, 96] },
+      { "type": "control", "name": "empty_window", "position": [186, 184], "size": [278, 96] }
+    ]
+  }
+}
