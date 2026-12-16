@@ -391,11 +391,6 @@ int GetNumberKeta(int value);
 MENU_ICON_INFO *GetMenuIconInfo(int icon);
 
 /**
- * Draws one of the main menu's icons.
- */
-void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alpha);
-
-/**
  * Reads the selected language's offsets for the main menu's help window.
  */
 int GetMainMenuRightHelpWinLangOffset(float &x, float &y, float &width, float &height);

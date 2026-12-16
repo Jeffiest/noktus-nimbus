@@ -27,7 +27,7 @@ namespace {
 constexpr int kPlateWidth = 256;
 constexpr int kPlateHeight = 40;
 
-// Where the sheet keeps each dungeon's plate, as DunEnterBoardWaku cuts them: the first six whole, the Demon
+// Where the sheet keeps each dungeon's plate, as the floor select's board (game:floor_select) cuts them: the first six whole, the Demon
 // Shaft's in two halves of its middle 36 rows.
 struct Piece {
     int sheet_x, sheet_y; /**< Where in "dunenter". */

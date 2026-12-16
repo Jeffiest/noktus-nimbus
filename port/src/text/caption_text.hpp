@@ -51,11 +51,6 @@ constexpr unsigned char kOutline[3] = {1, 0, 201};
 constexpr int kIcons = 14;
 
 /**
- * Overrides the localization key and English fallback used by the next Draw() call.
- */
-void SetNextCaption(const char *key, const char *english);
-
-/**
  * Overrides the text drawn by the next Draw() call.
  */
 void SetNextCaptionText(std::string_view text);

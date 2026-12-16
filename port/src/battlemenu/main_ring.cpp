@@ -142,19 +142,19 @@ void BtlMenuMekeIconInfo(std::span<int, kTownRingIconCount> icons, int /*menu_mo
     }
 }
 
+/** The ring (game:menu_ring): its icons, the frame and the hand on the chosen one, and where each icon rests. */
+ui::node::GameScreen &RingScreen() {
+    static ui::node::GameScreen screen("game:menu_ring");
+    return screen;
+}
+
 /**
  * Computes the resting screen coordinates of a ring icon by its slot index.
  */
 void GetMainRingIconTarget(int index, float &out_x, float &out_y) {
-    const int next = index + 1;
-    int       target_x = next * 16 + 80;
-    const int target_y = index * 40 + 54;
-    if (next > 4) {
-        target_x -= ((index - 4) << 5) + 16;
-    }
-
-    out_x = static_cast<float>(target_x);
-    out_y = static_cast<float>(target_y);
+    const ui::node::Rect2 place = RingScreen().PlaceOf(std::format("menu_ring/places/{}", index));
+    out_x = place.x;
+    out_y = place.y;
 }
 
 /**
@@ -180,15 +180,20 @@ void GetSafeIconPos(int index, float &out_x, float &out_y) {
     float base_x = 0.0f;
     float base_y = 0.0f;
     GetMainRingIconTarget(index, base_x, base_y);
-    const float slide_dx = NorMenuIcon[0].x - 96.0f;
+    float first_x = 0.0f;
+    float first_y = 0.0f;
+    GetMainRingIconTarget(0, first_x, first_y);
+    const float slide_dx = NorMenuIcon[0].x - first_x;
     out_x = base_x + slide_dx;
     out_y = base_y;
 }
 
 /**
- * Draws the Battle Menu icon ring and its runtime captions.
+ * The values of the Battle Menu's icon ring and its runtime captions.
  */
-void DrawBtlMenuBar() {
+void SetRingIcons(ui::node::ScreenValues &values) {
+    values.Set("icons", 0.0);
+
     int alpha = 128;
     if (BtlEffectFlag == BTLEFFECT_PAGE_CLOSE || BattleMenuFlag == BTLMENU_STATE_APPEAR) {
         alpha = std::min(128, static_cast<int>(10.0f * BtlEffectCt));
@@ -201,9 +206,6 @@ void DrawBtlMenuBar() {
     std::array<int, kTownRingIconCount> icons{};
     BtlMenuMekeIconInfo(icons, BtlMenuMode);
 
-    setbilinear(0);
-    MenuTextureReload(BtlMenuReadBlock);
-
     const int  menu_flag = BattleMenuFlag;
     const bool in_main_ring = (menu_flag == BTLMENU_STATE_MAIN ||
                                menu_flag == BTLMENU_STATE_APPEAR ||
@@ -215,6 +217,7 @@ void DrawBtlMenuBar() {
         return;
     }
 
+    int shown = 0;
     for (int i = 0; i < icon_count; i++) {
         int       icon_alpha = alpha;
         const int brightness = (MenuWarningMsgFlag != 0) ? 64 : 128;
@@ -242,20 +245,21 @@ void DrawBtlMenuBar() {
             icon_alpha = 128;
         }
 
-        if (icons[i] >= 0) {
-            setbilinear(0);
-            MenuTextureReload(BtlMenuReadBlock);
-            caption::SetNextCaptionText(GetBattleMenuCaption(i, BtlMenuMode, ingame_load_active));
-            DrawMainMenuIcon(x, y, icons[i], selected, brightness, icon_alpha);
+        if (icons[i] >= 0 && SetMenuIcon(values, std::format("icons.{}.icon.", shown), x, y, icons[i], selected, brightness, icon_alpha,
+                                         GetBattleMenuCaption(i, BtlMenuMode, ingame_load_active))) {
+            shown++;
         }
     }
+    values.Set("icons", static_cast<double>(shown));
 }
 
 /**
- * Draws the selection brackets and hand cursor on the active Battle Menu ring item.
+ * The values of the selection brackets and hand cursor on the active Battle Menu ring item.
  */
-void DrawBattleMainOverlay() {
-    if (BattleMenuFlag != BTLMENU_STATE_MAIN || quit_confirm_active || saveload_modal_active) {
+void SetRingCursor(ui::node::ScreenValues &values) {
+    const bool choosing = BattleMenuFlag == BTLMENU_STATE_MAIN && !quit_confirm_active && !saveload_modal_active;
+    values.Set("has_cursor", choosing);
+    if (!choosing) {
         return;
     }
 
@@ -280,10 +284,8 @@ void DrawBattleMainOverlay() {
     float icon_y = 0.0f;
     GetSafeIconPos(MenuSelect[1], icon_x, icon_y);
 
-    setbilinear(0);
-    MenuTextureReload(BtlMenuReadBlock);
-    DrawMenuWaku(icon_x - 18.0f, icon_y - 8.0f, width, 0x22, 0, StayTex, 0x80);
-    DrawMenuObjectVibe(static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
+    SetCursorFrame(values, "cursor.frame.", icon_x - 18.0f, icon_y - 8.0f, width, 0x22, 0, StayTex, 0x80);
+    SetCursorHand(values, "cursor.hand.", static_cast<int>(SysCur[0]), static_cast<int>(SysCur[1]), 1, 0x40);
 }
 
 /**
@@ -572,8 +574,10 @@ void PortDrawBattleMenu() {
 
     setbilinear(0);
     if (BtlMenuDrawSpecialFlag(1) != 0) {
-        DrawBtlMenuBar();
-        DrawBattleMainOverlay();
+        MenuTextureReload(BtlMenuReadBlock);
+        SetRingIcons(RingScreen().Values());
+        SetRingCursor(RingScreen().Values());
+        DrawGameScreen(RingScreen());
     }
 
     if (WepMenu.mode != WEP_MENU_BUILDUP_SELECT) {
@@ -808,5 +812,7 @@ bool TakeBattleMenuTitleRequest() {
 }
 
 void BattleMenuIconPosition(int index, float &x, float &y) { GetSafeIconPos(index, x, y); }
+
+void BattleMenuIconRest(int index, float &x, float &y) { GetMainRingIconTarget(index, x, y); }
 
 } // namespace dc::battlemenu

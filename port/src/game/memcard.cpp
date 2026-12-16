@@ -3151,9 +3151,10 @@ void DrawMenuSave(char * /*frame_name*/) {
         values.Set("load", load_word);
     }
     values.Set("is_ending", SaveMenu.mode == SAVE_MENU_MODE_ENDING);
-    values.Set("save_title", ui::node::ScreenStep([alpha, at = SavePlace("save_title")](ui::node::Canvas &, const ui::node::Color &) {
-                   DrawMainMenuIcon(static_cast<int>(at.x), static_cast<int>(at.y), 5, 1, 0x80, alpha);
-               }));
+    if (SaveMenu.mode == SAVE_MENU_MODE_ENDING) {
+        const ui::node::Rect2 title = SavePlace("save_title");
+        SetMenuIcon(values, "save_title.", 0, 0, 5, 1, 0x80, alpha, {}, {title.x, title.y});
+    }
 
     MenuTextureReload(SaveMenu.block_no);
     DrawGameScreen(SaveScreen());

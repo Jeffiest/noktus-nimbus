@@ -12,6 +12,7 @@
 
 #include "battle_globals.hpp"
 #include "battlemenu.hpp"
+#include "battlemenu/main_ring.hpp"
 #include "battlemenu/internal.hpp"
 #include "btactstatus.hpp"
 #include "camera.hpp"
@@ -89,11 +90,6 @@ MENU_MOVE_INFO      MenuMove;
 RECT NumberSprite[2] = {
     {0, 176, 12, 12},
     {0, 158, 12, 18}
-};
-
-s16 BtlDrawTbl[2][8] = {
-    {0, 1, 2, 3, 7, 4, 6, 0},
-    {0, 1, 2, 3, 8, 5, 4, 6}
 };
 
 SYS_CHARA_INFO SysChara[6] = {
@@ -320,119 +316,11 @@ int GetMenuModeMax() {
  * Writes the screen coordinates of one icon on the battle menu ring.
  */
 void GetMenuIconPos(int icon, int *position) {
-    int next = icon + 1;
-    int x = next * 16 + 80;
-    int y = icon * 40 + 54;
-
-    if (next > 4) {
-        x -= ((icon - 4) << 5) + 16;
-    }
-
-    position[0] = x;
-    position[1] = y;
-}
-
-/**
- * Fills in the icon numbers the menu bar draws for one mode.
- */
-void BtlMenuMekeIconInfo(int *icons, int menu_mode) {
-    int icon_count = GetMenuModeMax();
-
-    for (int i = 0; i < icon_count; i++) {
-        icons[i] = BtlDrawTbl[BtlMenuMode][i];
-    }
-
-    if (BtlMenuMode != BATTLE_MENU_MODE_DUNGEON) {
-        int special_icon = 0;
-
-        switch (NowGetGameFlagForBtlMenu(BtlMenuMode)) {
-            case MENU_MOVE_LOCKED:
-            case MENU_MOVE_FIRST_DUNGEON:
-                special_icon = 9;
-                break;
-            case MENU_MOVE_WORLD_MAP:
-                special_icon = 8;
-                break;
-            case MENU_MOVE_INTERIOR_OUT:
-                special_icon = 0xC;
-                break;
-            default:
-                break;
-        }
-
-        icons[4] = special_icon;
-    }
-}
-
-/**
- * Draws the battle menu ring and its icons, fading them out with the closing effect and
- * dimming them while a warning message is shown.
- */
-void DrawBtlMenuBar() {
-    int alpha = 0;
-    int icon_alpha = 0;
-    int i = 0;
-    int x = 0;
-    int menu_flag = 0;
-    int brightness = 0;
-    int selected = 0;
-    int y = 0;
-
-    if (BtlEffectFlag == BTLEFFECT_PAGE_CLOSE || BattleMenuFlag == BTLMENU_STATE_APPEAR) {
-        alpha = 10.0f * BtlEffectCt;
-
-        alpha = std::min(alpha, 128);
-    }
-
-    if (BtlEffectFlag == BTLEFFECT_PAGE_OPEN || BattleMenuFlag == BTLMENU_STATE_EXIT) {
-        alpha = 128.0f - 10.0f * BtlEffectCt;
-
-        alpha = std::max(alpha, 0);
-    } else {
-        alpha = 128;
-    }
-
-    NowGetGameFlagForBtlMenu(BtlMenuMode);
-    int icon_count = GetMenuModeMax();
-    int icons[8];
-    BtlMenuMekeIconInfo(icons, BtlMenuMode);
-
-    for (i = 0; i < icon_count; i++) {
-        icon_alpha = alpha;
-        brightness = 128;
-
-        if (MenuWarningMsgFlag != 0) {
-            brightness = 64;
-        }
-
-        menu_flag = BattleMenuFlag;
-
-        if (BTLMENU_STATE_MAIN < menu_flag && menu_flag < BTLMENU_STATE_ITEM_OPEN) {
-            icon_alpha = 0;
-        }
-
-        selected = 0;
-        float icon_x = NorMenuIcon[i].x;
-        x = icon_x;
-        float icon_y = NorMenuIcon[i].y;
-        float lowered_y = 2.0f + icon_y;
-        y = 1.0f + lowered_y;
-
-        if (i == MenuSelect[1]) {
-            if ((menu_flag == BTLMENU_STATE_APPEAR || menu_flag == BTLMENU_STATE_EXIT) && menu_flag == BTLMENU_STATE_MOVE_OPEN) {
-                icon_alpha = alpha;
-            }
-
-            selected = 1;
-            x = icon_x - 10.0f;
-            y = 1.0f + (icon_y - 2.0f);
-            icon_alpha = 128;
-        }
-
-        if (icons[i] >= 0) {
-            DrawMainMenuIcon(x, y, icons[i], selected, brightness, icon_alpha);
-        }
-    }
+    float x = 0.0f;
+    float y = 0.0f;
+    battlemenu::BattleMenuIconRest(icon, x, y);
+    position[0] = static_cast<int>(x);
+    position[1] = static_cast<int>(y);
 }
 
 } // namespace

@@ -107,8 +107,6 @@ constexpr Entry kEntries[kIcons] = {
     {"menu.caption.config_assembly",  "CONFIG/ASSEMBLY" },
 };
 
-const char *s_next_caption_key = nullptr;
-const char *s_next_caption_english = nullptr;
 std::string s_next_caption_text;
 
 // Painted capitals occupy about 21 logical pixels of each 30-pixel label cell.
@@ -1470,11 +1468,6 @@ bool DrawBoardName(std::string_view utf8, float left_x, float cap_top, float squ
     return !fills.empty();
 }
 
-void SetNextCaption(const char *key, const char *english) {
-    s_next_caption_key = key;
-    s_next_caption_english = english;
-}
-
 void SetNextCaptionText(std::string_view text) {
     s_next_caption_text = text;
 }
@@ -1649,19 +1642,6 @@ bool Draw(int icon, int x, int y, int box_width, int alpha, int bright) {
         custom_caption = true;
         text = std::move(s_next_caption_text);
         s_next_caption_text.clear();
-    } else if (s_next_caption_key != nullptr) {
-        custom_caption = true;
-        text = LocalizeText(s_next_caption_key, "");
-        if (text.empty()) {
-            text = (LanguageCode == LANG_ENGLISH_US || LanguageCode == LANG_ENGLISH_UK)
-                       ? s_next_caption_english
-                       : HelpTitle(icon);
-        }
-        if (text.empty()) {
-            text = s_next_caption_english;
-        }
-        s_next_caption_key = nullptr;
-        s_next_caption_english = nullptr;
     } else {
         // English help titles differ from the painted labels, including OPTION and GEORAMA PARTS.
         text = LocalizeText(kEntries[icon].key, "");

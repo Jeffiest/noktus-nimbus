@@ -815,11 +815,6 @@ extern MENU_MOVE_INFO MenuMove;
 extern RECT NumberSprite[2];
 
 /**
- * Icon numbers the menu bar shows for each menu mode.
- */
-extern s16 BtlDrawTbl[2][8];
-
-/**
  * Holds each party member's place on the character page's turntable.
  */
 extern SYS_CHARA_INFO SysChara[6];

@@ -234,6 +234,13 @@ void AddDngYesNoDialog(ui::node::Control &parent, int x, int y, int alpha) {
     });
 }
 
+void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alpha) {
+    ui::node::GameScreen &screen = PartScreen("game:menu_icon");
+    if (SetMenuIcon(screen.Values(), "", x, y, icon, selected, bright, alpha)) {
+        DrawGameScreen(screen);
+    }
+}
+
 void MenuHelpWinDraw2(int x, int y, float width, float height, int alpha) {
     ui::node::GameScreen &screen = PartScreen("game:help_window");
     SetHelpWindowPixels(screen.Values(), "", x, y, static_cast<int>(width), static_cast<int>(height), alpha);
@@ -3210,6 +3217,57 @@ struct RetailScreenHand {
         const int y = static_cast<int>(m_y);
         DrawObjectVibe(x + shadow_dx, y + shadow_dy, texture, src, 0, alpha);
         DrawObjectVibe(x, y, texture, src, 0x80, alpha);
+    }
+};
+
+// Where the ring's and the Georama menu's icons rest, and the hand beside each, as they were worked out before their documents, word for word.
+struct RetailIconPlaces {
+    static constexpr int ICON_MAX = 6;
+    inline static int    icon_count = ICON_MAX;
+    static int           GetEditMenuMax() { return icon_count; }
+
+    static void GetMainRingIconTarget(int index, float &out_x, float &out_y) {
+        const int next = index + 1;
+        int       target_x = next * 16 + 80;
+        const int target_y = index * 40 + 54;
+        if (next > 4) {
+            target_x -= ((index - 4) << 5) + 16;
+        }
+
+        out_x = static_cast<float>(target_x);
+        out_y = static_cast<float>(target_y);
+    }
+
+    static std::array<u8, ICON_MAX> GetEditMenuIconRestX(int icon_max) {
+        std::array<u8, ICON_MAX> rest_x = {0x50, 0x60, 0x70, 0x80, 0x80, 0x70};
+
+        if (icon_max == 5) {
+            constexpr std::array<u8, 5> five_rest_x = {0x50, 0x60, 0x70, 0x80, 0x70};
+            std::ranges::copy(five_rest_x, rest_x.begin());
+        }
+
+        return rest_x;
+    }
+
+    static void IconCursorTarget(int selection, float &x, float &y) {
+        int icon_max = GetEditMenuMax();
+        x = 48.0f + 16.0f * static_cast<float>(selection);
+
+        if (icon_max == 6) {
+            if (selection == icon_max - 2) {
+                x -= 16.0f;
+            }
+
+            if (selection == icon_max - 1) {
+                x -= 48.0f;
+            }
+        }
+
+        if (icon_max == 5 && selection == icon_max - 1) {
+            x -= 32.0f;
+        }
+
+        y = 76.0f + 40.0f * static_cast<float>(selection);
     }
 };
 
@@ -8741,6 +8799,7 @@ TEST(MenuTree, TheShippedSaveBoardsDrawWhatRetailDrew) {
 
 // The save and load screen as shipped: its parts and places where its code had them, and the board the mouse finds where the board is drawn.
 TEST(MenuTree, TheShippedSaveScreenPlacesItsPartsWhereRetailDrewThem) {
+    ReadShipped("game.menu_icon.json");
     for (const char *name : {"game.save_board.json", "game.save_new.json", "game.save_menu.json"}) {
         ReadShipped(name);
     }
@@ -10236,16 +10295,19 @@ TEST(MenuTree, TheShippedFloorSelectDrawsWhatRetailDrew) {
                 const float bar_y = 122.0f + static_cast<float>(step * 3);
                 const int   alpha = step % 3 == 0 ? 0x80 : 0x80 - step * 5;
                 std::pair<float, float> eased;
-                game::CursorVibeCnt = step * 11;
+                const auto is_bob = [&](int count) { return game::CursorVibeCnt == count; };
                 same.Check(
                     [&] {
+                        game::CursorVibeCnt = step * 11;
                         menu.list_y = list_y;
                         menu.scroll_bar_y = bar_y;
                         game::RetailFloorSelect::DunEnterBoard(0x46, 0x5A, alpha);
+                        game::CursorVibeCnt++;
                         game::RetailFloorSelect::Cursor(alpha);
                         eased = {menu.list_y, menu.scroll_bar_y};
                     },
                     [&] {
+                        game::CursorVibeCnt = step * 11;
                         menu.list_y = list_y;
                         menu.scroll_bar_y = bar_y;
                         game::SetFloorSelect(screen.Values(), alpha);
@@ -10255,6 +10317,7 @@ TEST(MenuTree, TheShippedFloorSelectDrawsWhatRetailDrew) {
                     return;
                 }
                 ASSERT_EQ(eased, (std::pair<float, float>{menu.list_y, menu.scroll_bar_y}));
+                ASSERT_TRUE(is_bob(step * 11 + 1));
             }
         }
     }
@@ -10265,7 +10328,7 @@ TEST(MenuTree, TheShippedFloorSelectDrawsWhatRetailDrew) {
 }
 
 // The language screen's bands, each where it lies in its picture; and the question before an item dropped with the mouse is thrown away: the mouse's
-// areas are the plates drawn, and its words fit its window in every language.
+// areas are the plates drawn.
 TEST(MenuTree, TheShippedLanguageScreenAndDiscardQuestionStandWhereTheyDid) {
     for (const char *name : {"game.language_select.json", "game.help_window.json", "game.yes_no.json", "game.cursor_frame.json", "game.cursor_hand.json", "game.discard_question.json"}) {
         ReadShipped(name);
@@ -10289,6 +10352,72 @@ TEST(MenuTree, TheShippedLanguageScreenAndDiscardQuestionStandWhereTheyDid) {
     EXPECT_EQ(question.PlaceOf("discard_question/answers/yes_no/no"), (Rect2{280, 260, 96, 32}));
     ASSERT_NE(question.Tree()->Find<Label>("discard_question/question"), nullptr);
     EXPECT_EQ(question.Tree()->Find<Label>("discard_question/question")->Text(), "Throw this item away?");
+}
+
+// The battle menu's ring and the Georama menu's icons rest where they did, with the Journal among the latter and without.
+TEST(MenuTree, TheShippedMenusIconsRestWhereRetailsDid) {
+    for (const char *name : {"game.menu_icon.json", "game.cursor_frame.json", "game.cursor_hand.json", "game.menu_ring.json", "game.georama_menu.json"}) {
+        ReadShipped(name);
+    }
+    GameScreen ring("game:menu_ring");
+    for (int icon = 0; icon < 9; icon++) {
+        float x = 0.0f;
+        float y = 0.0f;
+        game::RetailIconPlaces::GetMainRingIconTarget(icon, x, y);
+        const Rect2 place = ring.PlaceOf(std::format("menu_ring/places/{}", icon));
+        EXPECT_EQ((Vec2{place.x, place.y}), (Vec2{x, y})) << icon;
+    }
+    GameScreen georama("game:georama_menu");
+    for (const int icons : {5, 6}) {
+        game::RetailIconPlaces::icon_count = icons;
+        const auto rest_x = game::RetailIconPlaces::GetEditMenuIconRestX(icons);
+        for (int slot = 0; slot < icons; slot++) {
+            SCOPED_TRACE(std::format("{} of {}", slot, icons));
+            const Rect2 place = georama.PlaceOf(std::format("georama_menu/{}/{}", icons == 5 ? "places_without_journal" : "places", slot));
+            EXPECT_EQ((Vec2{place.x, place.y}), (Vec2{static_cast<float>(rest_x[static_cast<std::size_t>(slot)]), static_cast<float>(slot * 40 + 0x4A)}));
+            float x = 0.0f;
+            float y = 0.0f;
+            game::RetailIconPlaces::IconCursorTarget(slot, x, y);
+            EXPECT_EQ((Vec2{place.x - 32.0f, place.y + 2.0f}), (Vec2{x, y})) << "the hand's place beside it";
+        }
+    }
+
+    // As many icons as are given, the frame and the hand over them only where one is being chosen.
+    const HeldTextures held{"stayframe"};
+    struct Stay {
+        game::CTexture *was = std::exchange(game::StayTex, &game::TexManager.textures[3]);
+        ~Stay() { game::StayTex = was; }
+    } stay;
+    const auto drawn = [&] {
+        RecordingCanvas              canvas;
+        const game::ScopedTreeCanvas set(canvas);
+        game::DrawGameScreen(ring);
+        return canvas.ops.size();
+    };
+    ScreenValues &values = ring.Values();
+    values.Set("has_cursor", false);
+    values.Set("icons", 0.0);
+    EXPECT_EQ(drawn(), 0u);
+    for (int i = 0; i < 9; i++) {
+        ASSERT_TRUE(game::SetMenuIcon(values, std::format("icons.{}.icon.", i), 10 * i, 20 * i, i, i == 2, 0x80, 0x80));
+    }
+    values.Set("icons", 9.0);
+    const std::size_t icons = drawn();
+    EXPECT_GE(icons, 9u);
+    SamePieces same;
+    same.Check(
+        [] {
+            for (int i = 0; i < 9; i++) {
+                game::RetailMenuPieces::DrawMainMenuIcon(10 * i, 20 * i, i, i == 2, 0x80, 0x80);
+            }
+        },
+        [&] { game::DrawGameScreen(ring); });
+    ASSERT_FALSE(HasFatalFailure());
+    EXPECT_GE(same.pieces, 9);
+    game::SetCursorFrame(values, "cursor.frame.", 50.0f, 60.0f, 120, 34, 0, game::StayTex, 0x80);
+    game::SetCursorHand(values, "cursor.hand.", 30, 40, 1, 0x40);
+    values.Set("has_cursor", true);
+    EXPECT_GT(drawn(), icons + 4) << "the frame's corners and the hand";
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

@@ -1012,6 +1012,12 @@ void ShowFloorMessage() {
 
 void SetFloorSelect(ui::node::ScreenValues &values, int alpha) {
     SetFloorBoard(values, alpha);
+    CursorVibeCnt++;
+
+    if (CursorVibeCnt > 0x107AC0) {
+        CursorVibeCnt = 0;
+    }
+
     SetFloorCursor(values);
 }
 
@@ -1031,14 +1037,7 @@ void DunEnterDraw() {
         g_floor_select_active = true;
         MenuTextureReload(DEnterMenu.texture_block);
         DrawDunEnterBack(alpha);
-        SetFloorBoard(FloorSelectScreen().Values(), alpha);
-        CursorVibeCnt++;
-
-        if (CursorVibeCnt > 0x107AC0) {
-            CursorVibeCnt = 0;
-        }
-
-        SetFloorCursor(FloorSelectScreen().Values());
+        SetFloorSelect(FloorSelectScreen().Values(), alpha);
         DrawGameScreen(FloorSelectScreen());
 
         MenuTextureReload(CommonMenuMes2.tex_block);

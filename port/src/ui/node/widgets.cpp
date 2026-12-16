@@ -229,8 +229,9 @@ void TextureRect::Draw(Canvas &canvas, const Color &modulate) const {
                 for (Canvas::Tile &tile : tiles) {
                     const float over = std::max(rows->x - tile.dest.y, 0.0f);
                     const float under = std::max(tile.dest.Bottom() - rows->y, 0.0f);
+                    const float scale = tile.source.h / tile.dest.h; // One row for one, but for one stretched over all of it.
                     tile.dest = {tile.dest.x, tile.dest.y + over, tile.dest.w, tile.dest.h - over - under};
-                    tile.source = {tile.source.x, tile.source.y + over, tile.source.w, tile.source.h - over - under};
+                    tile.source = {tile.source.x, tile.source.y + over * scale, tile.source.w, tile.source.h - (over + under) * scale};
                 }
             }
             canvas.DrawTiles(texture, tiles, sprite_call);

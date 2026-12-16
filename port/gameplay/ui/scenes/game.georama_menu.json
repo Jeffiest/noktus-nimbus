@@ -1,0 +1,33 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:georama_menu",
+  "root": {
+    "type": "control", "name": "georama_menu", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "icon", "repeat": { "over": "icons", "max": 6 }, "position": [0, 0], "children": [
+          { "type": "scene", "name": "menu_icon", "scene": "game:menu_icon", "values": "icon", "position": [0, 0] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [0, 0],
+        "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0] },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0] }
+        ] },
+      { "type": "control", "name": "places", "position": [0, 0], "children": [
+          { "type": "control", "name": "0", "position": [80, 74], "size": [0, 0] },
+          { "type": "control", "name": "1", "position": [96, 114], "size": [0, 0] },
+          { "type": "control", "name": "2", "position": [112, 154], "size": [0, 0] },
+          { "type": "control", "name": "3", "position": [128, 194], "size": [0, 0] },
+          { "type": "control", "name": "4", "position": [128, 234], "size": [0, 0] },
+          { "type": "control", "name": "5", "position": [112, 274], "size": [0, 0] }
+        ] },
+      { "type": "control", "name": "places_without_journal", "position": [0, 0], "children": [
+          { "type": "control", "name": "0", "position": [80, 74], "size": [0, 0] },
+          { "type": "control", "name": "1", "position": [96, 114], "size": [0, 0] },
+          { "type": "control", "name": "2", "position": [112, 154], "size": [0, 0] },
+          { "type": "control", "name": "3", "position": [128, 194], "size": [0, 0] },
+          { "type": "control", "name": "4", "position": [112, 234], "size": [0, 0] }
+        ] }
+    ]
+  }
+}

@@ -1456,16 +1456,17 @@ MENU_ICON_INFO *GetMenuIconInfo(int icon) {
     return &MenuIcon[GetMenuLangFlag()][icon];
 }
 
-void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alpha) {
+bool SetMenuIcon(ui::node::ScreenValues &values, const std::string &under, int x, int y, int icon, int selected, int bright, int alpha, std::string words,
+                 ui::node::Vec2 parent) {
     if (StayTex == nullptr) {
         StayTex = TexManager.GetTexture(const_cast<char *>("stayframe"), -1);
         if (StayTex == nullptr) {
-            return;
+            return false;
         }
     }
     MENU_ICON_INFO *info = GetMenuIconInfo(icon);
     if (info == nullptr) {
-        return;
+        return false;
     }
 
     static constexpr std::array<std::array<s16, 2>, 2> kFrameSize = {
@@ -1483,14 +1484,12 @@ void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alph
             width = 0x38;
         }
     }
-    static ui::node::GameScreen screen("game:menu_icon");
-    ui::node::ScreenValues     &values = screen.Values();
-    const auto                  rect = [](int left, int top, int across, int down) {
+    const auto rect = [](int left, int top, int across, int down) {
         return ui::node::Rect2{static_cast<float>(left), static_cast<float>(top), static_cast<float>(across), static_cast<float>(down)};
     };
-    values.Set("colour", MenuGrey(bright, alpha));
-    values.Set("icon", rect(x, y, width, height - 1));
-    values.Set("icon_region", rect(u, v, width, height));
+    values.Set(under + "colour", MenuGrey(bright, alpha));
+    values.Set(under + "icon", rect(x, y, width, height - 1));
+    values.Set(under + "icon_region", rect(u, v, width, height));
 
     if (selected) {
         x += 0x44;
@@ -1501,24 +1500,28 @@ void DrawMainMenuIcon(int x, int y, int icon, int selected, int bright, int alph
     }
     const ui::node::Rect2 label = rect(x, y, info->label_width, info->label_height - 1);
     const ui::node::Rect2 label_region = rect(info->label_u, info->label_v, info->label_width, info->label_height);
-    values.Set("label", label);
-    values.Set("label_region", label_region);
+    values.Set(under + "label", label);
+    values.Set(under + "label_region", label_region);
 
     // Its words: the painted ones, or with the captions' font the port's lettering in their place (the painted ones where it has none for them). The
     // lettering's step runs however faint the icon is: it takes the words it's been given for this one icon.
     const bool lettered = caption::Ready();
-    values.Set("is_painted", !lettered);
-    values.Set("is_lettered", lettered);
+    values.Set(under + "is_painted", !lettered);
+    values.Set(under + "is_lettered", lettered);
     if (lettered) {
-        values.Set("words", ui::node::ScreenStep{[=, box = info->label_width](ui::node::Canvas &canvas, const ui::node::Color &tree) {
+        values.Set(under + "words", ui::node::ScreenStep{[=, box = info->label_width, left = x + static_cast<int>(parent.x), top = y + static_cast<int>(parent.y)](ui::node::Canvas &canvas, const ui::node::Color &tree) {
                        textwipe::Both([&](bool runtime) {
-                           if (!runtime || !caption::Draw(icon, x, y, box, alpha, bright)) {
-                               canvas.DrawTextureAs(ui::node::MenuPicture("stayframe"), label, label_region, MenuGrey(bright, alpha) * tree, ui::node::SpriteCall::Plain);
+                           // For this icon's lettering alone: left unused, they'd be the next caption's.
+                           if (runtime && !words.empty()) {
+                               caption::SetNextCaptionText(words);
+                           }
+                           if (!runtime || !caption::Draw(icon, left, top, box, alpha, bright)) {
+                               canvas.DrawTextureAs(ui::node::MenuPicture("stayframe"), ui::node::Rect2{label.x + parent.x, label.y + parent.y, label.w, label.h}, label_region, MenuGrey(bright, alpha) * tree, ui::node::SpriteCall::Plain);
                            }
                        });
                    }});
     }
-    DrawGameScreen(screen);
+    return true;
 }
 
 bool SetHeldItem(node::ScreenValues &values, const std::string &under, int x, int y, int offset_x, int offset_y) {

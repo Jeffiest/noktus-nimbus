@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:menu_ring",
+  "root": {
+    "type": "control", "name": "menu_ring", "position": [0, 0],
+    "children": [
+      { "type": "control", "name": "icon", "repeat": { "over": "icons", "max": 9 }, "position": [0, 0], "children": [
+          { "type": "scene", "name": "menu_icon", "scene": "game:menu_icon", "values": "icon", "position": [0, 0] }
+        ] },
+      { "type": "control", "name": "cursor", "position": [0, 0],
+        "bind": { "visible": "has_cursor" }, "children": [
+          { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0] },
+          { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0] }
+        ] },
+      { "type": "control", "name": "places", "position": [0, 0], "children": [
+          { "type": "control", "name": "0", "position": [96, 54], "size": [0, 0] },
+          { "type": "control", "name": "1", "position": [112, 94], "size": [0, 0] },
+          { "type": "control", "name": "2", "position": [128, 134], "size": [0, 0] },
+          { "type": "control", "name": "3", "position": [144, 174], "size": [0, 0] },
+          { "type": "control", "name": "4", "position": [144, 214], "size": [0, 0] },
+          { "type": "control", "name": "5", "position": [128, 254], "size": [0, 0] },
+          { "type": "control", "name": "6", "position": [112, 294], "size": [0, 0] },
+          { "type": "control", "name": "7", "position": [96, 334], "size": [0, 0] },
+          { "type": "control", "name": "8", "position": [80, 374], "size": [0, 0] }
+        ] }
+    ]
+  }
+}

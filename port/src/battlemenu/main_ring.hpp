@@ -17,4 +17,9 @@ bool TakeBattleMenuTitleRequest();
  */
 void BattleMenuIconPosition(int index, float &x, float &y);
 
+/**
+ * Gives where a ring icon rests (game:menu_ring's places), which it slides to as the ring opens and from as a page does.
+ */
+void BattleMenuIconRest(int index, float &x, float &y);
+
 } // namespace dc::battlemenu

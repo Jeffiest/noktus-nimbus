@@ -201,41 +201,57 @@ int GetEditMenuMax() {
     return icon_max;
 }
 
+/** The Georama menu's icons (game:georama_menu), the frame and the hand on the chosen one, and where each icon rests. */
+ui::node::GameScreen &GeoramaMenuScreen() {
+    static ui::node::GameScreen screen("game:georama_menu");
+    return screen;
+}
+
+/**
+ * Where an icon rests: they stand closer in while there's no Journal among them.
+ */
+ui::node::Rect2 IconPlace(int slot, int icon_max) {
+    return GeoramaMenuScreen().PlaceOf(std::format("georama_menu/{}/{}", icon_max == 5 ? "places_without_journal" : "places", slot));
+}
+
+/**
+ * Gives where the hand rests beside an icon of the edit menu page.
+ */
+void IconCursorTarget(int selection, float &x, float &y) {
+    const ui::node::Rect2 place = IconPlace(selection, GetEditMenuMax());
+    x = place.x - 32.0f;
+    y = place.y + 2.0f;
+}
+
 /**
  * Draws the selected edit menu icon at its resting position.
  */
 void DrawMenuIcon(int slot) {
     MENU_ICON_INFO *info = GetMenuIconInfo(EditMenuIconID[slot]);
 
-    DrawMainMenuIcon(static_cast<int>(MenuIconPos[slot][0] - 6.0f), static_cast<int>(MenuIconPos[slot][1] - 4.0f), info->id, 1, 0x80, 0x80);
-}
-
-/**
- * Returns each edit menu icon's resting screen x for the given icon count.
- */
-std::array<u8, ICON_MAX> GetEditMenuIconRestX(int icon_max) {
-    std::array<u8, ICON_MAX> rest_x = {0x50, 0x60, 0x70, 0x80, 0x80, 0x70};
-
-    if (icon_max == 5) {
-        constexpr std::array<u8, 5> five_rest_x = {0x50, 0x60, 0x70, 0x80, 0x70};
-        std::ranges::copy(five_rest_x, rest_x.begin());
-    }
-
-    return rest_x;
+    ui::node::ScreenValues &values = GeoramaMenuScreen().Values();
+    const bool              shown = SetMenuIcon(values, "icons.0.icon.", static_cast<int>(MenuIconPos[slot][0] - 6.0f), static_cast<int>(MenuIconPos[slot][1] - 4.0f), info->id, 1, 0x80, 0x80);
+    values.Set("icons", shown ? 1.0 : 0.0);
+    values.Set("has_cursor", false);
+    DrawGameScreen(GeoramaMenuScreen());
 }
 
 /**
  * Returns the resting screen position of one edit menu icon as an x/y pair.
  */
-std::array<int, 2> GetEditMenuIconPos(int slot) { return {GetEditMenuIconRestX(GetEditMenuMax())[slot], slot * 40 + 0x4A}; }
+std::array<int, 2> GetEditMenuIconPos(int slot) {
+    const ui::node::Rect2 place = IconPlace(slot, GetEditMenuMax());
+    return {static_cast<int>(place.x), static_cast<int>(place.y)};
+}
 
 /**
- * Draws each edit menu icon at its current position.
+ * The values of each edit menu icon at its current position.
  */
-void DrawMoveMenuIcon() {
+void SetMoveMenuIcons(ui::node::ScreenValues &values) {
     // Only assigned for the states below; any other state keeps the previous icon's value.
     int brightness;
     int icon_max = GetEditMenuMax();
+    int shown = 0;
 
     for (int slot = 0; slot < icon_max; slot++) {
         if (EditSwitch == EditMenuState::Select) {
@@ -272,8 +288,21 @@ void DrawMoveMenuIcon() {
             selected = 1;
         }
 
-        DrawMainMenuIcon(static_cast<int>(MenuIconPos[slot][0] - x_offset), static_cast<int>(MenuIconPos[slot][1] - y_offset), icon, selected, 0x80, brightness);
+        if (SetMenuIcon(values, std::format("icons.{}.icon.", shown), static_cast<int>(MenuIconPos[slot][0] - x_offset), static_cast<int>(MenuIconPos[slot][1] - y_offset), icon,
+                        selected, 0x80, brightness)) {
+            shown++;
+        }
     }
+    values.Set("icons", static_cast<double>(shown));
+}
+
+/**
+ * Draws each edit menu icon at its current position.
+ */
+void DrawMoveMenuIcon() {
+    SetMoveMenuIcons(GeoramaMenuScreen().Values());
+    GeoramaMenuScreen().Values().Set("has_cursor", false);
+    DrawGameScreen(GeoramaMenuScreen());
 }
 
 /**
@@ -484,13 +513,12 @@ void EditMenuInit(int *texture_blocks, int start_at_atora) {
     EdMenuRGB = 0x80;
     WindowPos[1] = 325.0f;
     GetMainMenuRightHelpWinLangOffset(WindowPos[0], WindowPos[1], EditMenuWinW, EditMenuWinH);
-    EdCur.x = 48.0f;
-    EdCur.y = 76.0f;
+    IconCursorTarget(0, EdCur.x, EdCur.y);
     constexpr std::array<s16, ICON_MAX> start_x = {-0xC0, -0xB0, -0xA0, -0x90, -0x80, -0x80};
 
     for (int slot = 0; slot < GetEditMenuMax(); slot++) {
         MenuIconPos[slot][0] = start_x[slot];
-        MenuIconPos[slot][1] = static_cast<float>((slot * 40) + 0x4A);
+        MenuIconPos[slot][1] = IconPlace(slot, GetEditMenuMax()).y;
     }
 }
 
@@ -684,10 +712,9 @@ namespace {
  */
 int EditMenuStart() {
     int        icon_max = GetEditMenuMax();
-    const auto rest_x = GetEditMenuIconRestX(icon_max);
 
     for (int slot = 0; slot < icon_max; slot++) {
-        MenuIconPos[slot][0] += (static_cast<float>(rest_x[slot]) - MenuIconPos[slot][0]) / 4.0f;
+        MenuIconPos[slot][0] += (IconPlace(slot, icon_max).x - MenuIconPos[slot][0]) / 4.0f;
     }
 
     if (EdMenuRGB > 0x40) {
@@ -700,6 +727,8 @@ int EditMenuStart() {
         brightness = 0x80;
     }
 
+    ui::node::ScreenValues &values = GeoramaMenuScreen().Values();
+    int                     shown = 0;
     for (int slot = 0; slot < GetEditMenuMax(); slot++) {
         int y_offset = 0;
         int x_offset = 0;
@@ -714,8 +743,14 @@ int EditMenuStart() {
             selected = 1;
         }
 
-        DrawMainMenuIcon(static_cast<int>(MenuIconPos[slot][0] - x_offset), static_cast<int>(MenuIconPos[slot][1] - y_offset), icon, selected, 0x80, brightness);
+        if (SetMenuIcon(values, std::format("icons.{}.icon.", shown), static_cast<int>(MenuIconPos[slot][0] - x_offset), static_cast<int>(MenuIconPos[slot][1] - y_offset), icon,
+                        selected, 0x80, brightness)) {
+            shown++;
+        }
     }
+    values.Set("icons", static_cast<double>(shown));
+    values.Set("has_cursor", false);
+    DrawGameScreen(GeoramaMenuScreen());
 
     if (ReadBGSync() == 0 && EdMenuTextureReadEndFlag == 0) {
         std::array<LOADTEXTURE_INFO2, 3> textures = {LOADTEXTURE_INFO2{.name = "#frame_menuemenu#640#" SCREEN_HEIGHT_STR "#4"}};
@@ -745,30 +780,6 @@ int EditMenuStart() {
 }
 
 /**
- * Gives where the hand rests beside an icon of the edit menu page.
- */
-void IconCursorTarget(int selection, float &x, float &y) {
-    int icon_max = GetEditMenuMax();
-    x = 48.0f + 16.0f * static_cast<float>(selection);
-
-    if (icon_max == 6) {
-        if (selection == icon_max - 2) {
-            x -= 16.0f;
-        }
-
-        if (selection == icon_max - 1) {
-            x -= 48.0f;
-        }
-    }
-
-    if (icon_max == 5 && selection == icon_max - 1) {
-        x -= 32.0f;
-    }
-
-    y = 76.0f + 40.0f * static_cast<float>(selection);
-}
-
-/**
  * Gives the selection frame of an icon of the edit menu page: the icon and its caption.
  */
 ui::Rect IconRect(int slot) {
@@ -792,7 +803,8 @@ ui::Rect IconRow(int slot) {
  * Draws the edit menu page and its selected icon.
  */
 void EditMenuSelectDraw() {
-    DrawMoveMenuIcon();
+    ui::node::ScreenValues &values = GeoramaMenuScreen().Values();
+    SetMoveMenuIcons(values);
 
     float x = 0.0f;
     float y = 0.0f;
@@ -803,8 +815,10 @@ void EditMenuSelectDraw() {
 
     MENU_ICON_INFO *info = GetMenuIconInfo(EditMenuIconID[EdCur.selection]);
     const ui::Rect  frame = IconRect(EdCur.selection);
-    DrawMenuWaku(static_cast<float>(frame.x), static_cast<float>(frame.y), frame.w, frame.h, 0, StayTex, 0x80);
-    DrawMenuObjectVibe(static_cast<int>(EdCur.x), static_cast<int>(EdCur.y), 1, 0x40);
+    SetCursorFrame(values, "cursor.frame.", static_cast<float>(frame.x), static_cast<float>(frame.y), frame.w, frame.h, 0, StayTex, 0x80);
+    SetCursorHand(values, "cursor.hand.", static_cast<int>(EdCur.x), static_cast<int>(EdCur.y), 1, 0x40);
+    values.Set("has_cursor", true);
+    DrawGameScreen(GeoramaMenuScreen());
 
     CommonMenuMes2.stay_frame = false;
 

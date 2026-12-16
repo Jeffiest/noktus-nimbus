@@ -863,6 +863,14 @@ TEST(UiNode, TiledPicturesAndMapsDrawTheirTiles) {
     canvas.ops.clear();
     root.Draw(canvas);
     EXPECT_TRUE(canvas.ops.empty()) << "wholly over them";
+    strip.region = {0.0f, 0.0f, 2.0f, 3.0f};
+    strip.rows = Vec2{22.0f, 25.0f};
+    canvas.ops.clear();
+    root.Draw(canvas);
+    ASSERT_EQ(canvas.ops.size(), 1u) << "too small a region to tile, stretched";
+    EXPECT_EQ(canvas.ops[0].rect, (Rect2{10.0f, 22.0f, 10.0f, 3.0f}));
+    EXPECT_EQ(canvas.ops[0].source, (Rect2{0.0f, 1.0f, 2.0f, 1.5f}));
+    strip.region = {8.0f, 16.0f, 4.0f, 6.0f};
     strip.rows.reset();
 
     // A huge one draws only what's near the screen, from where its tiles stand; one of nothing much is stretched.

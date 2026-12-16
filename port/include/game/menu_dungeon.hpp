@@ -183,7 +183,8 @@ void QuickChangeOpenElements(bool elements);
 bool ElementPickerHasChoice();
 
 /**
- * The values of the floor select (game:floor_select), at an alpha of the GS's: its board, easing its list and its bar a tick, and what chooses a floor.
+ * The values of the floor select (game:floor_select), at an alpha of the GS's: its board, easing its list and its bar a tick, and what chooses a floor,
+ * stepping the menus' bob between them.
  */
 void SetFloorSelect(ui::node::ScreenValues &values, int alpha);
 

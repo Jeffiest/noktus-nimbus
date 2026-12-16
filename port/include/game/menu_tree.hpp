@@ -127,6 +127,14 @@ void SetWeaponBoard(ui::node::ScreenValues &values, const std::string &under, WE
  */
 void SetPowderCounts(ui::node::ScreenValues &values, const std::string &under, ui::node::Vec2 names, int alpha);
 
+/**
+ * The values of a menu's icon with its words beside it (game:menu_icon) at `under` in a screen's, at x and y from its parent, which stands at `parent` on
+ * the screen: the battle menu's ring's, the Georama menu's and the ending's save screen's; larger where it's the chosen one. `words`, where given, are
+ * the port's for it in place of its own. False, setting none, for an icon there's none of.
+ */
+bool SetMenuIcon(ui::node::ScreenValues &values, const std::string &under, int x, int y, int icon, int selected, int bright, int alpha, std::string words = {},
+                 ui::node::Vec2 parent = {});
+
 /** The values of the page arrows (game:page_arrows) at `under` in a screen's, for a part placed at y on the screen; the right one `width` away. */
 void SetPageArrows(ui::node::ScreenValues &values, const std::string &under, int y, int width);
 
