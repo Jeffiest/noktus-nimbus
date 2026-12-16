@@ -679,7 +679,7 @@ once as it's read, so one that can't be is reported in the mod report then, nami
 
 - **Controls:** `control`, `panel`, `color_rect`, `label`, `texture_rect`, `nine_patch`, `button`, `plate_button`,
   `progress_bar`, `item_list`, the containers `vbox`, `hbox`, `margin`, `center`, `panel_container`, `grid`,
-  `scroll`, and retail's `stone_banner`, `divider` and `menu_hand`. Each has a `name` (for a path to it), a place
+  `scroll`, and retail's `stone_banner`, `caption_title`, `divider` and `menu_hand`. Each has a `name` (for a path to it), a place
   (`preset` with a `size` and an `offset`, or `position` and `size`, or `anchors` and `offsets`; `min_size`,
   `size_flags`, `stretch_ratio`, `grow`), `visible`, `modulate`, `theme_type` (a variation), `clip`, `filter`,
   `mouse`, `focus` (takes focus) and `focused` (has it as the scene opens), its own `looks`, its type's properties
@@ -797,6 +797,10 @@ them, the keeper's model, and the messages are drawn at steps, the keeper's bubb
 So are the fishing exchange and records (`game:fish_exchange`, `game:fish_records`): a list of five rows with its bar, the
 exchange's help, points and question, and the hand, with the rows and the question's plates the mouse finds.
 
+The save and load screens are one scene (`game:save_menu`): the list of slots, each a board of its save (`game:save_board`) or
+an empty one (`game:save_new`), whose pieces fade by their rows as they near the screen's ends; the hand; and the load screen's
+title. Its list stands where the chosen board settles, and the mouse finds a board by the list's `area`.
+
 The item menu is one scene of all of these (`game:item_menu`): the menu's document places each part, in the order they're
 drawn, and a value shows it or not (`has_overflow`, `is_asking`, `has_cursor`). The game's code keeps the pad: what a press does and which
 item is selected. Where things are, it asks the scene (`GameScreen::PlaceOf`): what it works out from a part's place, such as
@@ -813,9 +817,9 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 
 - **`bind`** keeps a control's properties to values by name: `visible`, `position`, `rect`, `width`, `alpha` (0 to 1),
   `modulate`, `draw` (the game's own drawing at the control's place: a 3D model, a message window not yet a document);
-  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v` on a texture_rect; `number`, `picture`, `frame` and `rows` on
-  a sprite_number; `color` on a color_rect; `text` on a label without
-  `args`, a plate_button or a stone_banner; `brightness` on those two, `lit` on a plate_button. A bound `picture` needs none in the document.
+  `region`, `picture`, `frame`, `rows`, `flip_h`, `flip_v` and `fade` (how much shows along its top edge and its bottom one, 0 to 1; not with
+  a `shade` or a `call`) on a texture_rect; `number`, `picture`, `frame` and `rows` on a sprite_number; `color` on a color_rect; `text` on a
+  label without `args`, a plate_button, a stone_banner or a caption_title; `brightness` on a plate_button or a stone_banner, `lit` on a plate_button. A bound `picture` needs none in the document.
   A property with no value keeps what the document gives it. A control whose place is bound is placed by `position`, not
   by a preset or anchors; `alpha` and `modulate`, `position` and `rect`, or `width` and `rect`, aren't bound together. A
   gauge binds its `width` and anchors its pieces to it (a bar by `full_rect`, its end by `"anchors": [1, 0, 1, 0]`).
@@ -835,7 +839,10 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 - **`thin`**, **`brightness`** and **`lit`** on a plate_button: lettered as the menus' narrow painted plates, how bright
   (1 as painted; a stone_banner's too), and lit from below; **`title_color`** and **`title_scale`** on a stone_banner.
 - A **`text`** may name a key the game has words for already, `{"key": "battlemenu.quit.yes", "text": "YES"}`, and a scene's
-  **`theme`** may be `retail`, the look of the game's own menus.
+  **`theme`** may be `retail`, the look of the game's own menus, or `retail_once`, the same with each label's text laid out once for the run,
+  for texts that don't change (every different one is kept).
+- **`caption_title`**: a title in the menu captions' lettering over a painted one (`picture`, `region`), its letters stretched over
+  `letters`, `[left, top, right, bottom]` of the painted picture, `space` between them; the painted one is drawn where that font isn't there.
 - **`box`** on a color_rect: filled through retail's fill box, at whole pixels, as its menus' fades are.
 - **`game_draw`**: a place for the game's own drawing, bound by `draw`.
 - **`call`** on a texture_rect or sprite_number, `menu`, `menu_coloured` or `plain`: which of retail's sprite calls draws
@@ -854,7 +861,7 @@ a `bind` keeps what the document gives, and a `repeat` shows all its `max`):
 | `HelpBox::DrawTitled` (the battle menu's and the Georama menu's help) | `port/src/ui/framework/surfaces.cpp` | The ring fading in, settled and moved; the Georama menu, two builds, pixel for pixel |
 | The Georama menu's Analysis page controls line | `port/src/game/editmenu.cpp` | The page opening and settled, two builds, pixel for pixel |
 | The Options screen: its title and tab plates, the rows' scroll bar, EXIT, the help window (retail's message, by its draw signal), the text (tabs, rows, values and their arrows, the shortcuts, HDR calibration's words), the brackets and the hand | `port/src/options/draw.cpp`, `port/src/options/screen.cpp` | Fading in, moving, a value stepped, the next tab, opened from the title, two builds, pixel for pixel; calibration (HDR) wasn't reached |
-| The save and load screens (the battle menu's, the Georama menu's, the title's and at start-up): each slot's board (its picture, number or "Auto", name, play time, dungeon count, town and faces, each fading at the screen's edges as retail's did), the new file's board, the hand, the icon and LOAD; the message stays retail's window, by a draw signal | `port/src/game/menu_save.cpp` (`AddSaveBoard`, `AddNewFileBoard`), `port/src/game/memcard.cpp` (`DrawMenuSave`) | The battle menu's save list fading in, moved to the new file, a file chosen; the title's load list fading in, scrolled fast to the autosave, its question, two builds, pixel for pixel; the "!" of a save naming missing items and the after-ending save weren't reached |
+| The save and load screens (the battle menu's, the Georama menu's, the title's and at start-up), one scene (`game:save_menu`): each slot's board (its picture, number or "Auto", name, play time, dungeon count, town and faces, each fading at the screen's edges as retail's did), the new file's board, the hand, the icon and LOAD; the message stays retail's window, by a draw signal | `port/src/game/menu_save.cpp` (`SetSaveBoard`, `SetNewFileBoard`), `port/src/game/memcard.cpp` (`DrawMenuSave`) | The battle menu's save list fading in, scrolled to both its ends, a file chosen, and left; the title's load list fading in, scrolled fast to the autosave, its question, two builds, pixel for pixel; the "!" of a save naming missing items and the after-ending save weren't reached |
 | The shared item board (the item menu's, the weapon menu's, the shops' and storage's, and its parts the Georama parts' page and the shops draw): its cells, the icons over their shadows, attachments' numbers and spheres' weapons, the marks, the tabs, frame, scroll bar and counts; an item's icon wherever it's drawn (`DrawIconParts`); the Georama parts' board is `SetGeoramaBoard`, its elements `SetElementIcon` | `port/src/game/menu_draw.cpp` (`DrawItemBoard`, `SetItemBoard`, `SetBoardIcons`, `AddIconParts`) | The item menu opening, its board's three pages, scrolled and moved; the weapon menu's board; the Georama page from the battle menu, two builds, pixel for pixel; the shops and storage were compared with their own screens |
 | The item menu: its trash can, money board, page arrows, an item it must throw away, the icons flying to the active items, its active items and party member's panel (its plates, the active items' icons and counts, defence, the HP and weapon gauges with their bars and numbers, thirst, the ailment, the tabs and the weapon's icon and attack); the member's model, its motion and name stay the 3D renderer's and the game's message, by draw signals at their places. The pieces any menu moved this way is built of are in `port/include/game/menu_tree.hpp` (`AddMenuSprite`, `AddMenuNumber`, `AddMenuGradation`, `AddMenuReload`, `AddMenuDraw`, `AddIconParts`, `DrawMenuTree`) | `port/src/game/battlemenu.cpp` (`ItemMenuModeDraw`, `SetActiveItems`, `SetMemberPanel`, `SetOverflowSlots`, `SetItemTargets`, `SetPowerupQuestion`), `port/src/game/menu_draw.cpp` (`AddCommonTrush`, `AddCommonMoneyBoard`), `port/src/game/menuiconautoget.cpp` | The item menu opening and on its pages, the trash can chosen, the battle menu's ring and the allies page (which share the number helper), the dungeon's item menu and its HUD after, what a full bag makes the party throw away, on each page, two builds, pixel for pixel; low HP's colours and the icons flying in weren't reached |
 | The shops and storage, a scene each (`game:item_shop`, `game:storage`): the two boards, the shop's price tickets (small and the chosen one's), the running total, CHECK, the storage's counts, the page arrows, the shop's heading, an icon in flight, the cursor and what it holds, and the help window; the keeper's model and the messages stay retail's drawing | `port/src/game/shop.cpp` (`ItemShopDraw2`, `DrawChargeShop`, `SetShopTickets`, `SetPriceTag`, `SetShopBalance`), `port/src/game/menu_draw.cpp` (`SetGoodsBoard`) | Opening; buying and selling at once, with both questions; goods carried to the player's board and the player's to the shop; CHECK pressed; the pages, an icon put into the storage and out of it, and by hand; the trash can; leaving; two builds, pixel for pixel |

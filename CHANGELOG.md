@@ -74,6 +74,8 @@ release, `tools/release/changelog.py release CHANGELOG.md <version> --date <YYYY
 
 ### Fixed
 
+- With the mouse on the save and load lists, the save under the pointer is the one chosen, wherever the list has scrolled, rather than one
+  further down the list.
 - Mods: a quest document's page followed by `"back"` now shows, over the page it goes back to; it was dropped as the conversation went
   back.
 - High Detail Meshes: Muska Lacka's palms that stand close together are each a palm on its own trunk, rather than two or three taken as

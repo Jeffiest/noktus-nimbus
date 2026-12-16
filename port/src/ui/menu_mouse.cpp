@@ -364,8 +364,8 @@ void SaveMouse() {
         int selected = SaveSlotRow(SaveSlots, SaveMenu.file_no, SaveMenu.access_kind == SAVE_ACCESS_SAVE);
         if (take.pointing) {
             for (int row = 0; row < count; ++row) {
-                float top = SaveMenu.board_y + (row - selected) * 150.0f;
-                if (g_save.x >= 140.0f && g_save.x < 500.0f && g_save.y >= top && g_save.y < top + 126.0f) {
+                const node::Rect2 board = SaveBoardArea(row);
+                if (g_save.x >= board.x && g_save.x < board.Right() && g_save.y >= board.y && g_save.y < board.Bottom()) {
                     if (row != selected && take.moved) {
                         SaveMenu.file_no = SaveSlotFileAt(SaveSlots, row);
                         ComMenuSePlay(MENU_SOUND_CURSOR);

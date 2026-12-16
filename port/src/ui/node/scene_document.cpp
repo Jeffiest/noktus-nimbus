@@ -61,10 +61,20 @@ std::map<std::string, std::shared_ptr<const Theme>, std::less<>>         g_theme
 std::vector<std::shared_ptr<const SceneDocument>>                        g_huds;     /**< g_scenes' HUD scenes, kept as they're read. */
 std::vector<std::shared_ptr<const SceneDocument>>                        g_journals; /**< g_scenes' journal pages. */
 
-// A theme by its ID: "retail", the game's own menus' (the port's screens' is their letters over it), or a ui_theme's; null for none.
+// A theme by its ID: "retail", the game's own menus' (the port's screens' is their letters over it), "retail_once", the same with each of its labels'
+// texts laid out once for the run, as retail laid out a text it kept, or a ui_theme's; null for none.
 std::shared_ptr<const Theme> ThemeCalled(std::string_view id) {
     if (id == "retail") {
         return RetailTheme();
+    }
+    if (id == "retail_once") {
+        static const std::shared_ptr<const Theme> once = [] {
+            auto made = std::make_shared<Theme>();
+            made->SetFont("Label", "font", std::make_shared<LaidOnceFont>(std::make_shared<GameFont>()));
+            made->fallback = RetailTheme();
+            return made;
+        }();
+        return once;
     }
     const auto found = g_themes.find(id);
     return found != g_themes.end() ? found->second : nullptr;
@@ -486,6 +496,7 @@ struct Builder {
             {"grid", [] { return std::make_unique<GridContainer>(); }},
             {"scroll", [] { return std::make_unique<ScrollContainer>(); }},
             {"stone_banner", [] { return std::make_unique<StoneBanner>(); }},
+            {"caption_title", [] { return std::make_unique<CaptionTitle>(); }},
             {"divider", [] { return std::make_unique<RetailDivider>(); }},
             {"menu_hand", [] { return std::make_unique<MenuHand>(); }},
             {"sprite_number", [] { return std::make_unique<SpriteNumber>(); }},
@@ -730,6 +741,18 @@ struct Builder {
                     }
                 }
                 fill->shade = ShadeAt(*shade, where + ".shade");
+            }
+        } else if (auto *title = dynamic_cast<CaptionTitle *>(&control)) {
+            BindText(control, node, where, [title](std::string text) { title->text = std::move(text); });
+            title->painted = PictureAt(Member(node, "picture", where), where + ".picture");
+            title->painted_region = RectAt(Member(node, "region", where), where + ".region");
+            const auto letters = Numbers<4>(Member(node, "letters", where), where + ".letters");
+            title->left = letters[0];
+            title->top = letters[1];
+            title->right = letters[2];
+            title->bottom = letters[3];
+            if (const Json *space = Optional(node, "space")) {
+                title->space = Number(*space, where + ".space");
             }
         } else if (auto *button = dynamic_cast<Button *>(&control)) {
             BindText(control, node, where, [button](std::string text) { button->SetText(std::move(text)); });
@@ -994,6 +1017,18 @@ struct Builder {
                     picture->rows = rows != nullptr ? std::optional(*rows) : given;
                 });
             }
+        } else if (picture != nullptr && property == "fade") {
+            // How much shows along its top edge and along its bottom one, shading between them in place of a shade of the document's.
+            if (picture->shade || picture->sprite_call != SpriteCall::Menu) {
+                Fail(where, "is drawn in place of the shade or through a call of its own, not the one named");
+            }
+            if (binds != nullptr) {
+                binds->Add([name, picture](const ScreenValues &values) {
+                    const ScreenValue *value = values.Get(name);
+                    const Vec2        *edges = value != nullptr ? std::get_if<Vec2>(value) : nullptr;
+                    picture->shade = edges != nullptr ? std::optional(Corners::Vertical({1.0f, 1.0f, 1.0f, edges->x}, {1.0f, 1.0f, 1.0f, edges->y})) : std::nullopt;
+                });
+            }
         } else if (picture != nullptr && property == "flip_h") {
             Keep<bool>(name, picture->flip_h, [picture](bool on) { picture->flip_h = on; });
         } else if (picture != nullptr && property == "flip_v") {
@@ -1019,6 +1054,8 @@ struct Builder {
             Keep<std::string>(name, banner->title, [banner](const std::string &text) { banner->title = text; });
         } else if (banner != nullptr && property == "brightness") {
             Keep<double>(name, static_cast<double>(banner->brightness) / 128.0, [banner](double level) { banner->brightness = BrightnessOf(level); });
+        } else if (auto *title = dynamic_cast<CaptionTitle *>(c); title != nullptr && property == "text") {
+            Keep<std::string>(name, title->text, [title](const std::string &text) { title->text = text; });
         } else if (auto *fill = dynamic_cast<ColorRect *>(c); fill != nullptr && property == "color") {
             if (fill->shade) {
                 Fail(where, "is a colour the shade is drawn in place of");
@@ -1053,7 +1090,8 @@ struct Builder {
              "max",           "value",       "vertical",  "items",        "select",   "columns",      "follow_focus", "plate",  "hand_offset",
              "disabled",      "on_pressed",  "args",     "bind",     "repeat",       "scene",    "values",   "digits",
              "overlap",       "rows",        "call",      "flip",         "number",   "frame",
-             "frame_step",    "shade",       "box",      "thin",     "brightness",   "lit",      "title_color", "title_scale"},
+             "frame_step",    "shade",       "box",      "thin",     "brightness",   "lit",      "title_color", "title_scale",
+             "letters",       "space"},
             where + ".");
         std::unique_ptr<Control> control = type == "scene" ? Part(node, where) : Make(type, where);
         if (const Json *name = Optional(node, "name")) {
@@ -1214,7 +1252,7 @@ std::shared_ptr<const SceneDocument> ParseScene(const Json &document) {
 
 void ParseTheme(const Json &document) {
     const std::string id = IdAt(document, "ui_theme");
-    if (id == "retail") {
+    if (id == "retail" || id == "retail_once") {
         Fail("id", "is the game's own menus' look's: a pack's theme needs a name of its own");
     }
     native_config::NoteUnknown(document, {"schema_version", "kind", "id", "types"});

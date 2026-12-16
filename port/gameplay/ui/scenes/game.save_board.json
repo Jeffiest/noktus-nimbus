@@ -1,0 +1,64 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:save_board",
+  "theme": "retail_once",
+  "root": {
+    "type": "control", "name": "save_board", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:save", "region": [0, 0, 384, 136], "expand": true, "position": [0, 0], "size": [384, 135],
+        "bind": { "fade": "plate" } },
+      { "type": "control", "name": "file", "position": [84, 8],
+        "bind": { "position": "file" }, "children": [
+          { "type": "label", "name": "auto", "align": "right", "grow": { "h": "begin" }, "position": [0, -2],
+            "bind": { "visible": "is_auto", "text": "auto", "alpha": "words" } },
+          { "type": "control", "name": "number", "position": [0, 0], "children": [
+              { "type": "texture_rect", "name": "digit", "picture": "retail:save", "region": [136, 202, 12, 16], "expand": true, "repeat": { "over": "digits", "max": 6 }, "position": [0, 0], "size": [12, 15],
+                "bind": { "fade": "fade", "rect": "place", "region": "cell" } }
+            ] },
+          { "type": "label", "name": "missing", "position": [2, -2],
+            "bind": { "visible": "is_missing", "text": "missing", "alpha": "words" } }
+        ] },
+      { "type": "control", "name": "name", "position": [34, 28], "children": [
+          { "type": "control", "name": "letter", "repeat": { "over": "letters", "max": 12 }, "position": [0, 0],
+            "bind": { "position": "place" }, "children": [
+              { "type": "texture_rect", "name": "shadow", "region": [0, 0, 22, 23], "expand": true, "modulate": [19.921875, 19.921875, 19.921875], "position": [2, 2], "size": [22, 21],
+                "bind": { "picture": "sheet", "region": "cell", "fade": "fade" } },
+              { "type": "texture_rect", "name": "letter", "region": [0, 0, 22, 23], "expand": true, "position": [0, 0], "size": [22, 21],
+                "bind": { "picture": "sheet", "region": "cell", "fade": "fade" } }
+            ] }
+        ] },
+      { "type": "control", "name": "time", "position": [96, 54], "children": [
+          { "type": "texture_rect", "name": "seconds_tens", "picture": "retail:save", "region": [136, 184, 12, 18], "expand": true, "frame_step": [12, 0], "position": [60, 0], "size": [12, 18],
+            "bind": { "fade": "time", "frame": "seconds_tens" } },
+          { "type": "texture_rect", "name": "seconds", "picture": "retail:save", "region": [136, 184, 12, 18], "expand": true, "frame_step": [12, 0], "position": [72, 0], "size": [12, 18],
+            "bind": { "fade": "time", "frame": "seconds" } },
+          { "type": "texture_rect", "name": "minutes_tens", "picture": "retail:save", "region": [136, 184, 12, 18], "expand": true, "frame_step": [12, 0], "position": [30, 0], "size": [12, 18],
+            "bind": { "fade": "time", "frame": "minutes_tens" } },
+          { "type": "texture_rect", "name": "minutes", "picture": "retail:save", "region": [136, 184, 12, 18], "expand": true, "frame_step": [12, 0], "position": [42, 0], "size": [12, 18],
+            "bind": { "fade": "time", "frame": "minutes" } },
+          { "type": "texture_rect", "name": "hours_tens", "picture": "retail:save", "region": [136, 184, 12, 18], "expand": true, "frame_step": [12, 0], "position": [0, 0], "size": [12, 18],
+            "bind": { "fade": "time", "frame": "hours_tens" } },
+          { "type": "texture_rect", "name": "hours", "picture": "retail:save", "region": [136, 184, 12, 18], "expand": true, "frame_step": [12, 0], "position": [12, 0], "size": [12, 18],
+            "bind": { "fade": "time", "frame": "hours" } },
+          { "type": "texture_rect", "name": "colon", "picture": "retail:save", "region": [256, 184, 12, 18], "expand": true, "position": [52, 0], "size": [12, 18],
+            "bind": { "fade": "time" } },
+          { "type": "texture_rect", "name": "colon_after_hours", "picture": "retail:save", "region": [256, 184, 12, 18], "expand": true, "position": [22, 0], "size": [12, 18],
+            "bind": { "fade": "time" } }
+        ] },
+      { "type": "control", "name": "quests", "position": [136, 82], "children": [
+          { "type": "texture_rect", "name": "digit", "picture": "retail:save", "region": [136, 202, 12, 16], "expand": true, "repeat": { "over": "quests", "max": 6 }, "position": [0, 0], "size": [12, 15],
+            "bind": { "fade": "fade", "rect": "place", "region": "cell" } }
+        ] },
+      { "type": "texture_rect", "name": "town", "picture": "retail:save", "region": [0, 184, 136, 20], "expand": true, "position": [35, 99], "size": [136, 21],
+        "bind": { "fade": "town", "visible": "has_town", "region": "town_cell" } },
+      { "type": "control", "name": "party", "position": [207, 26], "children": [
+          { "type": "texture_rect", "name": "face", "picture": "retail:save", "region": [0, 136, 48, 48], "expand": true, "frame_step": [48, 0], "repeat": { "over": "upper", "max": 3, "step": [56, 0] }, "position": [0, 0], "size": [48, 49],
+            "bind": { "fade": "fade", "frame": "member" } },
+          { "type": "texture_rect", "name": "face", "picture": "retail:save", "region": [0, 136, 48, 48], "expand": true, "frame_step": [48, 0], "repeat": { "over": "lower", "max": 3, "step": [56, 0] }, "position": [0, 52], "size": [48, 49],
+            "bind": { "fade": "fade", "frame": "member" } }
+        ] }
+    ]
+  }
+}

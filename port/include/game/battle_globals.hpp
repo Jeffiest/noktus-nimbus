@@ -51,7 +51,7 @@ struct SaveBoardNameCell {
     int cell_y;
 };
 
-/** The letters of a party member's name centred on the save board (AddSaveBoard draws each over its shadow), last letter first. */
+/** The letters of a party member's name centred on the save board (SetSaveBoard draws each over its shadow), last letter first. */
 std::vector<SaveBoardNameCell> SaveBoardNameCells(int x, int y, const s16 *name);
 
 

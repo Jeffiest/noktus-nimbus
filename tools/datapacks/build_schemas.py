@@ -1499,7 +1499,7 @@ UI_DEFS = {
                 "type": "object",
                 "properties": {
                     "type": {"enum": ["control", "panel", "color_rect", "label", "texture_rect", "nine_patch", "button", "plate_button", "progress_bar", "item_list",
-                                      "vbox", "hbox", "margin", "center", "panel_container", "grid", "scroll", "stone_banner", "divider", "menu_hand",
+                                      "vbox", "hbox", "margin", "center", "panel_container", "grid", "scroll", "stone_banner", "caption_title", "divider", "menu_hand",
                                       "sprite_number", "game_draw", "scene"]},
                     "name": {"description": "Its name, for a path to it (\"board/choices/take\").", "type": "string"},
                     "children": {"type": "array", "items": {"$ref": "#/$defs/ui_node"}},
@@ -1549,14 +1549,16 @@ UI_DEFS = {
                     "lit": {"description": "A plate button lit from below, as a plate chosen and waiting is.", "type": "boolean"},
                     "title_color": {"description": "A stone banner's title's colour.", "enum": ["white", "gold", "yellow", "blue", "green", "grey"]},
                     "title_scale": {"description": "A stone banner's title's size.", "type": "number", "exclusiveMinimum": 0},
+                    "letters": _numbers(4, "A caption title's letters' span of its painted picture, left, top, right, bottom, which its text is stretched over."),
+                    "space": {"description": "A caption title's space between letters.", "type": "number"},
                     "hand_offset": _numbers(2, "Where the hand stands from the focused control's top left."),
                     "disabled": {"type": "boolean"},
                     "on_pressed": {"$ref": "#/$defs/ui_actions"},
                     "bind": {"description": "Properties kept to values the screen showing it publishes, by name (Builder::BindOne): visible, position, rect, width, alpha, "
-                                            "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v on a texture_rect; number, picture, frame, rows "
-                                            "on a sprite_number; color on a color_rect; text on a label; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
+                                            "modulate, draw (the game's own drawing at its place); region, picture, frame, rows, flip_h, flip_v, fade (how much shows along its top edge and its bottom one, 0 to 1) on a texture_rect; number, picture, frame, rows "
+                                            "on a sprite_number; color on a color_rect; text on a label or a caption title; text and brightness on a plate button or stone banner, lit on a plate button. One with no value keeps what the document gives it.",
                              "type": "object",
-                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "number", "color", "text", "brightness", "lit"]},
+                             "propertyNames": {"enum": ["visible", "position", "rect", "width", "alpha", "modulate", "draw", "region", "picture", "frame", "rows", "flip_h", "flip_v", "fade", "number", "color", "text", "brightness", "lit"]},
                              "additionalProperties": {"type": "string", "minLength": 1}},
                     "repeat": {"description": "Built max times, the i-th step times i from the first, its values under <over>.<i>.; as many shown as the value over says "
                                               "(Builder::Repeat).",
@@ -1595,7 +1597,7 @@ add(gameplay(
     "ui_scene", "Noktus UI scene",
     "gameplay/ui/scenes/<id>.json: a tree of controls with its texts and the actions its buttons and lists run (ParseScene, BuildScene). docs/UI_FRAMEWORK.md, \"Scenes from packs\".",
     {"id": {"description": "The scene's ID, in the pack's namespace.", "type": "string", "pattern": "^[a-z0-9_:]+$"},
-     "theme": {"description": "A ui_theme's ID, or retail, the game's own menus' look; left out, the port's screens' theme.", "type": "string"},
+     "theme": {"description": "A ui_theme's ID, or retail, the game's own menus' look (retail_once: the same, each label's text laid out once for the run); left out, the port's screens' theme.", "type": "string"},
      "text": {"description": "Each text's name and its English; its key is ui.<id>.<name>, ':' as '.', or the key given, of words the game has already.", "type": "object",
               "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "object", "properties": {"key": {"type": "string", "minLength": 1}, "text": {"type": "string"}}, "required": ["key", "text"], "additionalProperties": False}]}},
      "root": {"$ref": "#/$defs/ui_node"},

@@ -36,10 +36,13 @@
 #include "menu_dungeon.hpp"
 #include "menu_inventory.hpp"
 #include "menu_misc.hpp"
+#include "menu_save.hpp"
 #include "menu_tree.hpp"
 #include "mglib.hpp"
 #include "savedata.hpp"
 #include "item/host.hpp"
+#include "localize/localize.hpp"
+#include "save/save_slots.hpp"
 #include "texture.hpp"
 #include "userstatus.hpp"
 #include "ui/framework/widgets.hpp"
@@ -2312,6 +2315,276 @@ struct RetailShop {
         if (balance != 0) {
             AddMenuSprite(parent, ShopBoard, CRect_i_(x - 0xC, y, 0xC, 0xC), CRect_i_(u, v, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
         }
+    }
+};
+
+// The save screen's boards as they were drawn before their documents, word for word.
+struct RetailSave {
+    static constexpr RECT number_rect = {.x = 0x88, .y = 0xCA, .width = 0xC, .height = 0x10};
+
+    static int SaveBoardEdgeAlpha(int y, int alpha) {
+        if ((0 <= y) && (y < 0x81)) {
+            return (y * alpha) >> 7;
+        }
+
+        if ((y > 0x80) && (y < SCREEN_HEIGHT - 0x7F)) {
+            return (alpha * 0x80) >> 7;
+        }
+
+        if ((y > SCREEN_HEIGHT - 0x80) && (y < SCREEN_HEIGHT + 1)) {
+            return ((SCREEN_HEIGHT - y) * alpha) >> 7;
+        }
+
+        return 0;
+    }
+
+    static void GetSaveBoardAlphaInfo(int x, int width, int &start_alpha, int &end_alpha, int alpha) {
+        start_alpha = SaveBoardEdgeAlpha(x, alpha);
+        end_alpha = SaveBoardEdgeAlpha(x + width, alpha);
+    }
+
+    static ui::node::TextureRect &AddShaded(ui::node::Control &parent, const char *picture, const CRect_i_ &dest, const CRect_i_ &source, int top_alpha,
+                                     int bottom_alpha, int grey = 0x80) {
+        auto &rect = parent.Add<ui::node::TextureRect>();
+        rect.texture = ui::node::MenuPicture(picture);
+        rect.region = {static_cast<float>(source.x), static_cast<float>(source.y), static_cast<float>(source.width), static_cast<float>(source.height)};
+        // Its rectangle as given: retail draws some a row shorter than their source.
+        rect.expand = true;
+        rect.SetPlace({static_cast<float>(dest.x), static_cast<float>(dest.y)}, {static_cast<float>(dest.width), static_cast<float>(dest.height)});
+        const float level = static_cast<float>(grey) / 128.0f;
+        rect.shade = ui::node::Corners::Vertical({level, level, level, static_cast<float>(top_alpha) / 128.0f},
+                                                 {level, level, level, static_cast<float>(bottom_alpha) / 128.0f});
+        return rect;
+    }
+
+    static void AddSaveBoardNumber(ui::node::Control &parent, int number, int right_x, int draw_y, int top_alpha, int bottom_alpha) {
+        for (int digits = GetNumberKeta(number); digits > 0; digits--) {
+            int       clip_y = draw_y;
+            const int digit = number % 10;
+            const int width = number_rect.width;
+            right_x -= width - 1;
+            const int src_x = number_rect.x + width * digit;
+            int       src_y = number_rect.y;
+            int       height = number_rect.height;
+            MenuTextureClip(clip_y, src_y, height, 0, SCREEN_HEIGHT);
+            AddShaded(parent, "save", CRect_i_(right_x, clip_y, width, height - 1), CRect_i_(src_x, src_y, width, height), top_alpha, bottom_alpha);
+            number /= 10;
+        }
+    }
+
+    static void AddBoardText(ui::node::Control &parent, std::string text, int x, int y, int alpha, ui::node::HAlign align = ui::node::HAlign::Left) {
+        ui::node::Label &label = ui::node::AddGameLabel(parent, std::move(text), static_cast<float>(x), static_cast<float>(y), 1.0f, ui::ColorWhite, align);
+        label.modulate.a = static_cast<float>(alpha) / 128.0f;
+    }
+
+    static void AddSaveBoard(ui::node::Control &parent, const SAVEDATA_INFO *info, int x, int y, int alpha) {
+        if (info == nullptr) {
+            return;
+        }
+
+        int start_alpha = 0;
+        int end_alpha = 0;
+        GetSaveBoardAlphaInfo(y, 0x88, start_alpha, end_alpha, alpha);
+        AddShaded(parent, "save", CRect_i_(x, y, 0x180, 0x87), CRect_i_(0, 0, 0x180, 0x88), start_alpha, end_alpha);
+
+        int draw_x = x + 0x54;
+    #ifdef PAL
+        constexpr s8 number_shift[] = {0, 0, 0, 10, 0, 4, 13};
+        draw_x += number_shift[GetMenuLangFlag()];
+    #endif
+        int draw_y = y + 8;
+        GetSaveBoardAlphaInfo(y, 0x10, start_alpha, end_alpha, alpha);
+
+        if (info->file_no <= 0) {
+            AddBoardText(parent, localize::LocalizeText("save.autosave", "Auto"), draw_x, draw_y - 2, start_alpha, ui::node::HAlign::Right);
+        } else {
+            // A single digit centred where two fill the tab (the owner's, 2026-12-12): retail's right edge left a gap after "FILE" for files 1 to
+            // 9. Wider numbers (the port's further files reach three digits) keep retail's right edge, inside the tab.
+            const int step = number_rect.width - 1;
+            draw_x += (std::min(GetNumberKeta(info->file_no), 2) - 2) * step / 2;
+            AddSaveBoardNumber(parent, info->file_no, draw_x, draw_y, start_alpha, end_alpha);
+        }
+        if (std::ranges::contains(save::SaveSlots.missing, info->file_no)) {
+            AddBoardText(parent, "!", draw_x + 2, draw_y - 2, start_alpha);
+        }
+
+        draw_x = x + 0x1A;
+        draw_y = y + 0x1C;
+        GetSaveBoardAlphaInfo(y, 0x16, start_alpha, end_alpha, alpha);
+        // The name's letters, each over its shadow, from the name sheets SaveMenuTextureEnter loads.
+        static constexpr std::array<const char *, 4> kNameSheets = {"alphabet", "kata", "hira", "alphabet"};
+        for (const SaveBoardNameCell &cell : SaveBoardNameCells(draw_x + 8, draw_y, reinterpret_cast<const s16 *>(info->name))) {
+            const char    *sheet = kNameSheets[static_cast<std::size_t>(cell.sheet)];
+            const CRect_i_ cell_rect(cell.cell_x, cell.cell_y, 0x16, 0x17);
+            AddShaded(parent, sheet, CRect_i_(cell.x + 2, cell.y + 2, 0x16, 0x15), cell_rect, start_alpha, end_alpha, 10);
+            AddShaded(parent, sheet, CRect_i_(cell.x, cell.y, 0x16, 0x15), cell_rect, start_alpha, end_alpha);
+        }
+
+        // Play time, as hours, minutes and seconds.
+        constexpr RECT time_rect = {.x = 0x88, .y = 0xB8, .width = 0xC, .height = 0x12};
+        const int      column = x + 0x92;
+        draw_x = column + 0xA;
+        draw_y = y + 0x36;
+        GetSaveBoardAlphaInfo(draw_y, 0x12, start_alpha, end_alpha, alpha);
+        int frames = info->play_time;
+
+        if (frames >= 0x1499700) {
+            frames = 0x14996C4;
+        }
+
+        frames /= 60;
+        const int hours = frames / 3600;
+        const int minutes = (frames / 60 - hours * 60) % 60;
+        const int seconds = frames % 60;
+
+        const std::array<int, 3> parts = {hours, minutes, seconds};
+        for (int part = 2; part >= 0; part--) {
+            const int value = parts[part];
+            AddShaded(parent, "save", CRect_i_(draw_x, draw_y, time_rect.width, time_rect.height),
+                      CRect_i_(time_rect.x + time_rect.width * (value / 10), time_rect.y, time_rect.width, time_rect.height), start_alpha, end_alpha);
+            AddShaded(parent, "save", CRect_i_(draw_x + time_rect.width, draw_y, time_rect.width, time_rect.height),
+                      CRect_i_(time_rect.x + time_rect.width * (value % 10), time_rect.y, time_rect.width, time_rect.height), start_alpha, end_alpha);
+            draw_x -= 0x1E;
+        }
+
+        const CRect_i_ colon(0x100, 0xB8, 0xC, 0x12);
+        GetSaveBoardAlphaInfo(draw_y, 0x12, start_alpha, end_alpha, alpha);
+        draw_x = column + 2;
+        AddShaded(parent, "save", CRect_i_(draw_x, draw_y, 0xC, 0x12), colon, start_alpha, end_alpha);
+        AddShaded(parent, "save", CRect_i_(draw_x - 0x1E, draw_y, 0xC, 0x12), colon, start_alpha, end_alpha);
+
+        draw_x = x + 0x88;
+        draw_y = y + 0x52;
+        GetSaveBoardAlphaInfo(draw_y, 0x12, start_alpha, end_alpha, alpha);
+        AddSaveBoardNumber(parent, info->quest_total, draw_x, draw_y, start_alpha, end_alpha);
+
+        // Row of each map's name on the board texture; a map from 14 on is in the second block.
+        const int                            map = info->map_no;
+        static constexpr std::array<s16, 62> map_name = {
+            0,
+            1,
+            2,
+            3,
+            6,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            1,
+            1,
+            1,
+            9,
+            9,
+            9,
+            9,
+            9,
+            2,
+            2,
+            4,
+            10,
+            4,
+            13,
+            13,
+            13,
+            10,
+            9,
+            4,
+            4,
+            4,
+            4,
+            1,
+            10,
+            12,
+            10,
+            5,
+            13,
+            12,
+            13,
+            4,
+            10,
+            2,
+            2,
+            2,
+            13,
+            4,
+            13,
+            13,
+            13,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            14,
+            14,
+        };
+        if (map >= 0 && std::cmp_less(map, map_name.size())) {
+            const int  name_index = map_name[map];
+            const bool second_block = name_index >= 0xE;
+            const int  block_index = second_block ? name_index - 0xE : name_index;
+            const int  name_u = (block_index / 7) * 0x88;
+            const int  name_v = (block_index % 7) * 0x14 + (second_block ? 0x144 : 0xB8);
+
+            draw_x = x + 0x23;
+            draw_y = y + 0x63;
+            GetSaveBoardAlphaInfo(draw_y, 0x14, start_alpha, end_alpha, alpha);
+            AddShaded(parent, "save", CRect_i_(draw_x, draw_y, 0x88, 0x15), CRect_i_(name_u, name_v, 0x88, 0x14), start_alpha, end_alpha);
+        }
+
+        // A face for each member of the party, three to a row.
+        const int face_x = x + 0xCF;
+        draw_x = face_x;
+        draw_y = y + 0x1A;
+        GetSaveBoardAlphaInfo(draw_y, 0x30, start_alpha, end_alpha, alpha);
+
+        for (int i = 0; i < info->party_size; i++) {
+            AddShaded(parent, "save", CRect_i_(draw_x, draw_y, 0x30, 0x31), CRect_i_(i * 0x30, 0x88, 0x30, 0x30), start_alpha, end_alpha);
+            draw_x += 0x38;
+
+            if (i == 2) {
+                draw_x = face_x;
+                draw_y += 0x34;
+                GetSaveBoardAlphaInfo(draw_y, 0x30, start_alpha, end_alpha, alpha);
+            }
+        }
+    }
+
+    static void AddNewFileBoard(ui::node::Control &parent, int x, int y) {
+        int start_alpha = 0;
+        int end_alpha = 0;
+
+        if (y % 2 != 0) {
+            y++;
+        }
+
+        // Top edge: two corners and the run between them.
+        GetSaveBoardAlphaInfo(y, 0x10, start_alpha, end_alpha, 0x80);
+        AddShaded(parent, "save", CRect_i_(x, y, 0x10, 0xF), CRect_i_(0x120, 0x88, 0x10, 0x10), start_alpha, end_alpha);
+        AddShaded(parent, "save", CRect_i_(x + 0x170, y, 0x10, 0xF), CRect_i_(0x140, 0x88, 0x10, 0x10), start_alpha, end_alpha);
+        AddShaded(parent, "save", CRect_i_(x + 0x10, y, 0x160, 0xF), CRect_i_(0x130, 0x88, 0x10, 0x10), start_alpha, end_alpha);
+
+        // Bottom edge.
+        GetSaveBoardAlphaInfo(y + 0x78, 0x10, start_alpha, end_alpha, 0x80);
+        AddShaded(parent, "save", CRect_i_(x, y + 0x78, 0x10, 0xF), CRect_i_(0x120, 0xA8, 0x10, 0x10), start_alpha, end_alpha);
+        AddShaded(parent, "save", CRect_i_(x + 0x170, y + 0x78, 0x10, 0xF), CRect_i_(0x140, 0xA8, 0x10, 0x10), start_alpha, end_alpha);
+        AddShaded(parent, "save", CRect_i_(x + 0x10, y + 0x78, 0x160, 0xF), CRect_i_(0x130, 0xA8, 0x10, 0x10), start_alpha, end_alpha);
+
+        // Sides.
+        GetSaveBoardAlphaInfo(y + 0x10, 0x68, start_alpha, end_alpha, 0x80);
+        AddShaded(parent, "save", CRect_i_(x, y + 0xF, 0x10, 0x69), CRect_i_(0x120, 0x98, 0x10, 0x10), start_alpha, end_alpha);
+        AddShaded(parent, "save", CRect_i_(x + 0x170, y + 0xF, 0x10, 0x69), CRect_i_(0x140, 0x98, 0x10, 0x10), start_alpha, end_alpha);
+
+        // "New file".
+        GetSaveBoardAlphaInfo(y + 0x35, 0x1E, start_alpha, end_alpha, 0x80);
+        static constexpr std::array<s8, 7> label_inset = {64, 64, 64, 64, 38, 64, 64};
+        const int label_x = 0xC0 - label_inset[static_cast<std::size_t>(GetMenuLangFlag())];
+        AddShaded(parent, "save", CRect_i_(x + label_x, y + 0x35, 0x74, 0x1E), CRect_i_(0x10C, 0xB8, 0x74, 0x1E), start_alpha, end_alpha);
     }
 };
 #pragma clang diagnostic pop
@@ -5655,6 +5928,110 @@ TEST(MenuTree, TheShippedFishingListsDrawWhatRetailDrew) {
     EXPECT_EQ((Vec2{prize_name.x, prize_name.y}), (Vec2{x + 0x16 + 0x24, y + 0x14 + 4}));
     const Rect2 fish_name = records.PlaceOf("fish_records/names_place");
     EXPECT_EQ((Vec2{fish_name.x, fish_name.y}), (Vec2{x + 0x12 + 0x3E, y + 6 + 0x14}));
+}
+
+// The save screen's boards as shipped, at every row they scroll through: saves of every kind (the autosave, numbers of one digit to three, names, towns,
+// times, parties), and an empty slot's, against the functions they were drawn with before, word for word.
+TEST(MenuTree, TheShippedSaveBoardsDrawWhatRetailDrew) {
+    ReadShipped("game.save_board.json");
+    ReadShipped("game.save_new.json");
+    const auto same = [](const std::function<void(Control &)> &was, GameScreen &now) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            // Its text's font on the tree, as the screen put it.
+            game::DrawMenuTree([&](Control &parent) {
+                parent.theme = RetailTheme();
+                was(parent);
+            });
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            game::DrawGameScreen(now);
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}, {}", i, before.ops[i].kind));
+            const RecordingCanvas::Op &a = after.ops[i];
+            const RecordingCanvas::Op &b = before.ops[i];
+            ASSERT_EQ(a.kind, b.kind);
+            ASSERT_EQ(a.picture, b.picture);
+            ASSERT_EQ(a.rect, b.rect);
+            ASSERT_EQ(a.source, b.source);
+            for (const auto &[one, other] : {std::pair{a.corners.top_left, b.corners.top_left}, std::pair{a.corners.bottom_right, b.corners.bottom_right}}) {
+                ASSERT_NEAR(one.r, other.r, 1e-6f);
+                ASSERT_NEAR(one.a, other.a, 1e-6f);
+            }
+        }
+    };
+    GameScreen board("game:save_board");
+    GameScreen empty("game:save_new");
+    int        drawn = 0;
+    for (int y = -150; y < 480; y++) {
+        SCOPED_TRACE(y);
+        for (const int alpha : {0x80, 0x24}) {
+            for (int kind = 0; kind < 6; kind++) {
+                game::SAVEDATA_INFO info{};
+                info.file_no = std::array<int, 6>{-1, 1, 9, 23, 104, 10}[static_cast<std::size_t>(kind)];
+                info.play_time = std::array<int, 6>{0, 1499226, 0x1499700, 59 * 60, 3600 * 60 * 12 + 777, 216000}[static_cast<std::size_t>(kind)];
+                info.quest_total = std::array<int, 6>{0, 7, 25, 104, 999, 10}[static_cast<std::size_t>(kind)];
+                info.map_no = std::array<int, 6>{0, 14, 23, 60, 70, -1}[static_cast<std::size_t>(kind)];
+                info.party_size = std::array<int, 6>{0, 1, 3, 4, 6, 2}[static_cast<std::size_t>(kind)];
+                board.Values().Set("position", Vec2{140.0f, static_cast<float>(y)});
+                game::SetSaveBoard(board.Values(), "", info, y, alpha);
+                same([&](Control &parent) { game::RetailSave::AddSaveBoard(parent, &info, 140, y, alpha); }, board);
+                drawn++;
+                if (HasFatalFailure()) {
+                    FAIL() << "kind " << kind << " alpha " << alpha;
+                }
+            }
+        }
+        const int even = y % 2 != 0 ? y + 1 : y;
+        empty.Values().Set("position", Vec2{140.0f, static_cast<float>(even)});
+        game::SetNewFileBoard(empty.Values(), "", even);
+        same([&](Control &parent) { game::RetailSave::AddNewFileBoard(parent, 140, y); }, empty);
+        if (HasFatalFailure()) {
+            return;
+        }
+    }
+    EXPECT_GT(drawn, 7000);
+}
+
+// The save and load screen as shipped: its parts and places where its code had them, and the board the mouse finds where the board is drawn.
+TEST(MenuTree, TheShippedSaveScreenPlacesItsPartsWhereRetailDrewThem) {
+    for (const char *name : {"game.save_board.json", "game.save_new.json", "game.save_menu.json"}) {
+        ReadShipped(name);
+    }
+    GameScreen screen("game:save_menu");
+    const auto corner = [&](const std::string &path) {
+        const Rect2 at = screen.PlaceOf("save_menu/" + path);
+        return Vec2{at.x, at.y};
+    };
+    EXPECT_EQ(corner("list"), (Vec2{140, 150}));
+    EXPECT_EQ(corner("hand_place"), (Vec2{0x78, 0xBC}));
+    EXPECT_EQ(screen.PlaceOf("save_menu/load/icon"), (Rect2{0x46, 0x32, 0x3A, 0x27}));
+    EXPECT_EQ(screen.PlaceOf("save_menu/load/title"), (Rect2{0x86, 0x37, 0x50, 0x1E}));
+    EXPECT_EQ(corner("save_title"), (Vec2{0x46, 0x32}));
+    EXPECT_EQ(corner("choice_message"), (Vec2{240, 154}));
+    EXPECT_EQ(corner("card_message"), (Vec2{184, 152}));
+    EXPECT_EQ(corner("slot_message"), (Vec2{246, 156}));
+    EXPECT_EQ(corner("note_message"), (Vec2{196, 140}));
+    EXPECT_EQ(corner("delete_message"), (Vec2{216, 180}));
+
+    // The third of a list, chosen and settled: it stands at the list's place, the one before it a board's step above.
+    const float kept = std::exchange(game::SaveMenu.board_y, 150.0f - 2 * 150.0f);
+    EXPECT_EQ(game::SaveBoardArea(2), (Rect2{140, 150, 360, 126}));
+    EXPECT_EQ(game::SaveBoardArea(1), (Rect2{140, 0, 360, 126}));
+    game::SaveMenu.board_y = kept;
+
+    std::vector<std::string> order;
+    const auto              *page = screen.Tree()->Find<Control>("save_menu");
+    ASSERT_NE(page, nullptr);
+    for (std::size_t i = 0; i < page->ChildCount() && page->Child(i).Name() != "hand_place"; i++) {
+        order.push_back(page->Child(i).Name());
+    }
+    EXPECT_EQ(order, (std::vector<std::string>{"black", "list", "message", "hand", "load", "save_title"}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

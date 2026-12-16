@@ -1,0 +1,29 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:save_new",
+  "root": {
+    "type": "control", "name": "save_new", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "top_left", "picture": "retail:save", "region": [288, 136, 16, 16], "expand": true, "position": [0, 0], "size": [16, 15],
+        "bind": { "fade": "top" } },
+      { "type": "texture_rect", "name": "top_right", "picture": "retail:save", "region": [320, 136, 16, 16], "expand": true, "position": [368, 0], "size": [16, 15],
+        "bind": { "fade": "top" } },
+      { "type": "texture_rect", "name": "top", "picture": "retail:save", "region": [304, 136, 16, 16], "expand": true, "position": [16, 0], "size": [352, 15],
+        "bind": { "fade": "top" } },
+      { "type": "texture_rect", "name": "bottom_left", "picture": "retail:save", "region": [288, 168, 16, 16], "expand": true, "position": [0, 120], "size": [16, 15],
+        "bind": { "fade": "bottom" } },
+      { "type": "texture_rect", "name": "bottom_right", "picture": "retail:save", "region": [320, 168, 16, 16], "expand": true, "position": [368, 120], "size": [16, 15],
+        "bind": { "fade": "bottom" } },
+      { "type": "texture_rect", "name": "bottom", "picture": "retail:save", "region": [304, 168, 16, 16], "expand": true, "position": [16, 120], "size": [352, 15],
+        "bind": { "fade": "bottom" } },
+      { "type": "texture_rect", "name": "left", "picture": "retail:save", "region": [288, 152, 16, 16], "expand": true, "position": [0, 15], "size": [16, 105],
+        "bind": { "fade": "sides" } },
+      { "type": "texture_rect", "name": "right", "picture": "retail:save", "region": [320, 152, 16, 16], "expand": true, "position": [368, 15], "size": [16, 105],
+        "bind": { "fade": "sides" } },
+      { "type": "texture_rect", "name": "words", "picture": "retail:save", "region": [268, 184, 116, 30], "expand": true, "position": [128, 53], "size": [116, 30],
+        "bind": { "fade": "words", "position": "words_place" } }
+    ]
+  }
+}

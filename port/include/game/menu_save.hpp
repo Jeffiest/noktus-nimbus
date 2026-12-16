@@ -5,8 +5,9 @@
 #include "menu_draw.hpp"
 
 namespace dc::ui::node {
-class Control;
-}
+class ScreenValues;
+struct Rect2;
+} // namespace dc::ui::node
 
 namespace dc::game {
 
@@ -259,15 +260,17 @@ int SaveMenuTextureEnter();
 int SaveMenuEffectFadeOut();
 
 /**
- * Adds the board of one save slot with its save data summary to a control tree, at (x, y) and an alpha (0x80 opaque), each part fading at
- * the screen's top and bottom edges as retail's did.
+ * The values of the save screen's boards at a row y of the screen, at `under` in a screen's: one with its save's summary, at an alpha (0x80 opaque;
+ * game:save_board), and one of a slot with no save (game:save_new), which stands on even rows. Each piece fades at the screen's top and bottom edges as
+ * retail's did.
  */
-void AddSaveBoard(ui::node::Control &parent, const SAVEDATA_INFO *info, int x, int y, int alpha);
+void SetSaveBoard(ui::node::ScreenValues &values, const std::string &under, const SAVEDATA_INFO &info, int y, int alpha);
+void SetNewFileBoard(ui::node::ScreenValues &values, const std::string &under, int y);
 
 /**
- * Adds the board of a save slot that holds no save data.
+ * Where a row of the save screen's list is now (game:save_menu), as much of its board as the mouse finds it by.
  */
-void AddNewFileBoard(ui::node::Control &parent, int x, int y);
+ui::node::Rect2 SaveBoardArea(int row);
 
 /**
  * Starts memory card access and checks the card for existing save data.

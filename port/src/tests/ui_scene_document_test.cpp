@@ -362,6 +362,48 @@ TEST(UiSceneDocument, PartsAndBindsThatCannotBeUsedSayWhere) {
               "root.number: is not a whole number");
     EXPECT_EQ(refused(R"({"id": "t:p4", "root": {"type": "texture_rect", "picture": "retail:x", "call": "loud"}})"),
               "root.call: can't be loud");
+    constexpr std::string_view kNoFade = "root.bind.fade: is drawn in place of the shade or through a call of its own, not the one named";
+    EXPECT_EQ(refused(R"({"id": "t:p22", "root": {"type": "texture_rect", "picture": "retail:x", "shade": [[1, 2, 3], [4, 5, 6]], "bind": {"fade": "f"}}})"), kNoFade);
+    EXPECT_EQ(refused(R"({"id": "t:p23", "root": {"type": "texture_rect", "picture": "retail:x", "call": "plain", "bind": {"fade": "f"}}})"), kNoFade);
+    EXPECT_EQ(refused(R"({"id": "t:p24", "root": {"type": "color_rect", "bind": {"fade": "f"}}})"), "root.bind.fade: is not a property a ColorRect binds");
+    EXPECT_EQ(refused(R"({"id": "t:p25", "root": {"type": "caption_title", "picture": "retail:x", "region": [0, 0, 8, 8]}})"), "root: no letters");
+    EXPECT_EQ(refused(R"({"id": "t:p26", "root": {"type": "caption_title", "region": [0, 0, 8, 8], "letters": [0, 0, 8, 8]}})"), "root: no picture");
+}
+
+// A picture's fade along its top and bottom edges kept to a value, drawn as the document has it with none; and a title in the captions' lettering kept
+// to its text.
+TEST(UiSceneDocument, FadesAndCaptionTitlesKeepToTheirValues) {
+    const auto scene = ParseSceneDocument(R"({ "id": "test:fades", "theme": "retail_once", "text": { "load": "LOAD" },
+      "root": { "type": "control", "name": "fades", "children": [
+        { "type": "texture_rect", "name": "picture", "picture": "retail:x", "bind": { "fade": "edges" } },
+        { "type": "caption_title", "name": "title", "text": "load", "picture": "retail:x", "region": [1, 2, 80, 30], "letters": [6, 5, 72, 24], "space": 0.1,
+          "bind": { "text": "said" } } ] } })");
+    EXPECT_THROW(ParseThemeDocument(R"({ "schema_version": 2, "kind": "ui_theme", "id": "retail_once", "types": {} })"), std::runtime_error) << "the game's own";
+    RecordingActions actions;
+    SceneBinds       binds;
+    auto             top = BuildScene(*scene, actions, nullptr, &binds);
+    auto            *picture = top->Find<TextureRect>("fades/picture");
+    auto            *title = top->Find<CaptionTitle>("fades/title");
+    ASSERT_TRUE(picture != nullptr && title != nullptr);
+    EXPECT_EQ(title->left, 6.0f);
+    EXPECT_EQ(title->top, 5.0f);
+    EXPECT_EQ(title->right, 72.0f);
+    EXPECT_EQ(title->bottom, 24.0f);
+    EXPECT_EQ(title->space, 0.1f);
+    EXPECT_EQ(title->painted_region, (Rect2{1, 2, 80, 30}));
+    ScreenValues values;
+    binds.Apply(values);
+    EXPECT_FALSE(picture->shade.has_value());
+    EXPECT_EQ(title->text, "LOAD");
+    values.Set("edges", Vec2{0.25f, 1.0f});
+    values.Set("said", std::string("CHARGER"));
+    binds.Apply(values);
+    ASSERT_TRUE(picture->shade.has_value());
+    EXPECT_EQ(*picture->shade, Corners::Vertical({1.0f, 1.0f, 1.0f, 0.25f}, {1.0f, 1.0f, 1.0f, 1.0f}));
+    EXPECT_EQ(title->text, "CHARGER");
+    values = {};
+    binds.Apply(values);
+    EXPECT_FALSE(picture->shade.has_value());
 }
 
 // The game's own menus' look and words: the retail theme, a text by a key the game has already, a narrow painted plate and a stone banner, how bright
