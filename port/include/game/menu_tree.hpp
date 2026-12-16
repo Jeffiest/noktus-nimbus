@@ -171,10 +171,37 @@ void AddAtraBuildNum(ui::node::Control &parent, EDITPARTS_INFO *info, int x, int
  */
 void SetActiveItems(ui::node::ScreenValues &values, const std::string &under, int y);
 void SetPersonalBoard(ui::node::ScreenValues &values, const std::string &under, int x, int y, int page, int alpha);
+void SetItemBoard(ui::node::ScreenValues &values, const std::string &under, int x, int y, int cells_x, int row_y, int page, int alpha);
 void SetCommonTrush(ui::node::ScreenValues &values, const std::string &under);
 void SetCommonMoneyBoard(ui::node::ScreenValues &values, const std::string &under, int money);
 bool SetHeldItem(ui::node::ScreenValues &values, const std::string &under, int x, int y, int offset_x, int offset_y);
 bool SetItemTargets(ui::node::ScreenValues &values, const std::string &under, int item_no);
+
+/** What a board of goods has in a cell: an item, and the number or the weapon its icon shows over it. */
+struct BoardItem {
+    int item_no = -1;
+    int number = 0;
+};
+
+/**
+ * The values of a shop's own board at x and y (what game:shop_board and game:storage_board share: cells, icons, frame and bar), its first row at
+ * row_y and its icons from icons_x, of a list `item` answers for; rows_of is what its bar is of. Its tabs, without the page's name over them, are
+ * the item board's (game:board_tabs). Eases the bar a tick.
+ */
+void SetGoodsBoard(ui::node::ScreenValues &values, const std::string &under, int x, int y, int row_y, int icons_x, int cells, int rows_of, float &scroll,
+                   int top_row, CTexture *texture, const std::function<BoardItem(int)> &item);
+void SetItemTabs(ui::node::ScreenValues &values, const std::string &under, int page, CTexture *texture);
+
+/**
+ * The values of the item shop's tickets, at `under` in a screen's: a price tag over a cell at x and y (game:price_tag), in its own colour for what the
+ * player sells; the small tickets over a board's cells (game:shop_tickets), the first at x and y, y from `above` on the screen, cut at top and bottom
+ * there, where `ticket` gives 1 for the player's, 0 for the shop's and -1 for none; and what a deal comes to (game:shop_balance), in digits of its own
+ * for owing and for getting.
+ */
+void SetPriceTag(ui::node::ScreenValues &values, const std::string &under, bool sold, int money, int x, int y);
+void SetShopTickets(ui::node::ScreenValues &values, const std::string &under, int x, int y, int above, int count, int top, int bottom,
+                    const std::function<int(int)> &ticket);
+void SetShopBalance(ui::node::ScreenValues &values, const std::string &under, int balance);
 
 /** A picture of the whole screen (the game's 640x448 artwork) stretched over the menus' frame at an alpha (DrawFullSizePicture). */
 void AddFullSizePicture(ui::node::Control &parent, CTexture *texture, int x, int y, int alpha);

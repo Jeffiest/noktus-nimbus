@@ -1,0 +1,20 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:shop_board",
+  "root": {
+    "type": "control", "name": "shop_board", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "scene", "name": "cells", "scene": "game:board_cells", "values": "cells", "position": [0, 0] },
+      { "type": "scene", "name": "icons", "scene": "game:board_icons", "values": "icons", "position": [0, 0] },
+      { "type": "scene", "name": "tickets", "scene": "game:shop_tickets", "values": "tickets", "position": [0, 0] },
+      { "type": "texture_rect", "name": "heading_left", "picture": "retail:shopbrd", "region": [256, 124, 128, 20], "expand": true, "position": [0, -19], "size": [128, 20] },
+      { "type": "texture_rect", "name": "heading_right", "picture": "retail:shopbrd", "region": [384, 28, 128, 20], "expand": true, "position": [128, -19], "size": [128, 20] },
+      { "type": "scene", "name": "frame", "scene": "game:board_frame", "values": "frame", "position": [0, 0] },
+      { "type": "scene", "name": "scroll_bar", "scene": "game:board_scroll_bar", "values": "scroll_bar", "position": [0, 0] },
+      { "type": "texture_rect", "name": "button", "picture": "retail:shopbrd", "region": [304, 144, 96, 32], "expand": true, "frame_step": [96, 0], "position": [168, 170], "size": [96, 32],
+        "bind": { "frame": "pressed" } }
+    ]
+  }
+}

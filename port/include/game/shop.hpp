@@ -2,8 +2,14 @@
 
 #include "common.h"
 
+#include <string>
+
 #include "itemdata.hpp"
 #include "stockitem.hpp"
+
+namespace dc::ui::node {
+class ScreenValues;
+} // namespace dc::ui::node
 
 namespace dc::game {
 
@@ -220,9 +226,9 @@ public:
     int IconAutoMove(int item_shop, int force_arrive);
 
     /**
-     * Draws a shop icon part-way through its flight.
+     * The values of its icon (game:item_icon) at `under` in a screen's, and whether it shows, at `shown`.
      */
-    void IconAutoMoveDraw();
+    void SetIcon(ui::node::ScreenValues &values, const std::string &shown, const std::string &under) const;
 };
 
 STATIC_ASSERT(sizeof(ShopIconMove) == 0x10C);
@@ -273,11 +279,6 @@ int ChargeShopKey();
 void DrawChargeShop();
 
 /**
- * Draws the charge shop's personal board: its frame, scroll bar, tags and icons.
- */
-void ChargeShopBoardDraw(int x, int y, int alpha);
-
-/**
  * Orders two items for the shop's sort.
  */
 int CompItem1(int first_item_no, int second_item_no);
@@ -306,11 +307,6 @@ int ItemShopLoop2();
  * Moves the shop cursor between the goods side and the player's side and returns zero.
  */
 int CheckSideKey2();
-
-/**
- * Draws the price tickets of everything marked on the player's side.
- */
-void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha);
 
 /**
  * Builds the file name of a shopkeeper's model archive into the buffer it is given.

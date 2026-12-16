@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <memory>
 #include <print>
 #include <utility>
@@ -48,6 +49,25 @@
 namespace dc::game {
 
 using namespace dc::quest;
+
+namespace {
+
+ui::node::GameScreen &ItemShopScreen() {
+    static ui::node::GameScreen screen("game:item_shop");
+    return screen;
+}
+
+ui::node::GameScreen &StorageScreen() {
+    static ui::node::GameScreen screen("game:storage");
+    return screen;
+}
+
+// A place in the item shop's scene or the storage's.
+ui::node::Rect2 ShopPlace(bool item_shop, std::string_view path) {
+    return item_shop ? ItemShopScreen().PlaceOf(std::format("item_shop/{}", path)) : StorageScreen().PlaceOf(std::format("storage/{}", path));
+}
+
+} // namespace
 
 /** Shared UI state for the charge shop and item shop screens. */
 ShopMenuWork ShopMenu;
@@ -492,11 +512,7 @@ ITEM_MONEY_ENTRY PriceList[296] = {
 
 namespace {
 
-void AddSellTicket_2(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int alpha);
-
 void SetShopTalkMsgPos();
-
-void AddCheckButton(ui::node::Control &parent, int x, int y, int alpha);
 
 void ItemShopGoodInitialize(int shop_no);
 
@@ -532,21 +548,10 @@ int ShopIconMove::IconAutoMove(int item_shop, int force_arrive) {
 
     int col_x = icon_no % 5 * 0x28;
     int row_y = icon_no / 5 * 0x28;
-    int target_x;
-    int target_y;
-
-    if (item_shop) {
-        target_x = col_x + 0x16A;
-        target_y = row_y + 0x86;
-    } else {
-        target_x = col_x + 0x16A;
-        target_y = row_y + 0x90;
-    }
-
-    if (to_stock) {
-        target_x = col_x + 0x3E;
-        target_y = row_y + 0x90;
-    }
+    // The slot's place on the board it flies to, as that board stands at the top of its list.
+    const ui::node::Rect2 landing = ShopPlace(item_shop != 0, to_stock ? "stock_landing" : "own_landing");
+    const int             target_x = col_x + static_cast<int>(landing.x);
+    const int             target_y = row_y + static_cast<int>(landing.y);
 
     pos_x += static_cast<float>(target_x - static_cast<int>(pos_x)) / 4.0f;
     pos_y += static_cast<float>(target_y - static_cast<int>(pos_y)) / 4.0f;
@@ -623,25 +628,25 @@ int ShopIconMove::IconAutoMove(int item_shop, int force_arrive) {
     return 0;
 }
 
-void ShopIconMove::IconAutoMoveDraw() {
-    if (item_no >= ITEM_ATTACH_START) {
-        int kind = WhatIsKindofItem(item_no);
+void ShopIconMove::SetIcon(ui::node::ScreenValues &values, const std::string &shown, const std::string &under) const {
+    bool flies = item_no >= ITEM_ATTACH_START && ShopMenu.board.page == WhatIsKindofItem(item_no);
 
-        if (ShopMenu.board.page == kind) {
-            int num = 0;
-            int item = item_no;
+    if (flies) {
+        int num = 0;
 
-            if (item == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-                num = data.param[1];
-            }
-
-            if (item::AttachmentRoll(item) >= 0) {
-                num = data.param[item::AttachmentRoll(item) + 4];
-            }
-
-            DrawIconParts(item, pos_x, pos_y, 0, 0x280, 0x80, num);
+        if (item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+            num = data.param[1];
         }
+
+        if (item::AttachmentRoll(item_no) >= 0) {
+            num = data.param[item::AttachmentRoll(item_no) + 4];
+        }
+
+        values.Set(under + "position", ui::node::Vec2{static_cast<float>(static_cast<int>(pos_x)), static_cast<float>(static_cast<int>(pos_y))});
+        flies = SetItemIcon(values, under, item_no, static_cast<int>(pos_y), 0, 0x280, 0x80, num);
     }
+
+    values.Set(shown, flies);
 }
 
 namespace {
@@ -854,142 +859,6 @@ void SetItemShopTalkMode(int talk_mode, int msg_mode) {
         CommonMenuMes3.mes_made = -1;
         ShopMenu.msg_no = -1;
     }
-}
-
-void AddShopIcons(ui::node::Control &parent, short *item_no, unsigned char *value, int count, int x, int y, int clip_top, int clip_bottom, int alpha) {
-    int draw_x = x;
-    int draw_y = y;
-
-    for (int i = 0; i < count; i++) {
-        AddIconParts(parent, item_no[i], draw_x, draw_y, clip_top, clip_bottom, alpha, value[i]);
-        draw_x += 0x28;
-
-        if (i % 5 == 4) {
-            draw_x = x;
-            draw_y += 0x28;
-        }
-    }
-}
-
-
-/**
- * Draws the left and right arrows of the recharge shop.
- */
-void AddChargeShopLR(ui::node::Control &parent, int alpha) {
-    int x = -1;
-    int gap = x;
-
-    switch (ShopMenu.side) {
-        case SHOP_SIDE_STOCK:
-            x = 0x38;
-            gap = 0xD8;
-            break;
-        case SHOP_SIDE_PERSONAL:
-            x = 0x146;
-            gap = 0xE6;
-            break;
-    }
-
-    if (0 < x) {
-        CRect_i_ texel(0x62, 0x14, 0x1A, 0x18);
-        int      y = 66.0f + 4.0f * sinf(PI * (CursorVibeCnt % 79 - 40) / 40.0f);
-
-        AddMenuSprite(parent, PerBoardTex, CRect_i_(x, y, texel.width, texel.height), texel).modulate.a = MenuAlpha(alpha);
-        texel.x += texel.width;
-        AddMenuSprite(parent, PerBoardTex, CRect_i_(x + gap, y, texel.width, texel.height), texel).modulate.a = MenuAlpha(alpha);
-    }
-}
-
-void ChargeShopLRDraw(int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddChargeShopLR(parent, alpha); });
-}
-
-/**
- * Draws the shop cursor over the slot it stands on.
- */
-void ShopCurDraw(int x, int y, int pos, int top, int mode, int select, int alpha) {
-    float cur_x;
-    float cur_y;
-    int   frame_x;
-    int   frame_y;
-    int   vibe = select * 0x20 + 0x40;
-    int   width;
-    int   height;
-
-    height = width = 0x26;
-
-    switch (mode) {
-        case 0: {
-            cur_x = x + pos % 5 * 0x28;
-            int row = pos / 5 - top;
-
-            if (row < 0) {
-                row = 0;
-            }
-
-            if (row > 3) {
-                row = 3;
-            }
-
-            cur_y = y + row * 0x28;
-
-            if (ShopMenu.board.cursor_area == PERSONAL_BOARD_AREA_TRASH) {
-                cur_x = x + 0xE2;
-                cur_y = y + 0x8C;
-            }
-
-            frame_x = static_cast<int>(cur_x) + 0x1E;
-            frame_y = static_cast<int>(cur_y) - 0xA;
-            break;
-        }
-        case 1:
-            cur_x = x + 0x90;
-            cur_y = y + 0x9E;
-            frame_x = static_cast<int>(cur_x) + 0x1E;
-            frame_y = static_cast<int>(cur_y) - 0xA;
-            width = 0x64;
-            break;
-    }
-
-    DrawMenuWaku(frame_x, frame_y, width, height, 0, StayTex, alpha);
-
-    if (select) {
-        cur_x += 34.0f;
-        cur_y += 20.0f;
-    }
-
-    ShopMenu.cursor_x += (cur_x - ShopMenu.cursor_x) / 4.0f;
-    ShopMenu.cursor_y += (cur_y - ShopMenu.cursor_y) / 4.0f;
-
-    if (select == 2) {
-        DrawMenuVibeItem(ShopMenu.cursor_x, ShopMenu.cursor_y, 0, -0xE, alpha);
-    }
-
-    DrawMenuObjectVibe(ShopMenu.cursor_x, ShopMenu.cursor_y, 1, vibe);
-    CursorVibeCnt++;
-
-    if (CursorVibeCnt >= 0x202FBF00) {
-        CursorVibeCnt = 0;
-    }
-}
-
-/**
- * Draws one shop icon at a position.
- */
-void AddShopIcon(ui::node::Control &parent, int x, int y, int selected, int alpha) {
-    int v = 0x50;
-    int width = 0xA2;
-
-    if (selected) {
-        v += 0x28;
-        width = 0xC8;
-    }
-
-    AddMenuSprite(parent, ShopBoard, CRect_i_(x, y, width, 0x28), CRect_i_(0x14, v, width, 0x28)).modulate.a = MenuAlpha(alpha);
-}
-
-void DrawShopIcon(int x, int y, int selected, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddShopIcon(parent, x, y, selected, alpha); });
 }
 
 /**
@@ -1537,8 +1406,9 @@ int ChargeShopKey() {
                     }
 
                     int row = ShopMenu.board.cursor / 5 - ShopMenu.board.top_row;
-                    int x = ShopMenu.board.cursor % 5 * 0x28 + 0x156;
-                    int y = row * 0x28 + 0x94;
+                    const ui::node::Rect2 from = ShopPlace(false, "own_start");
+                    int                   x = ShopMenu.board.cursor % 5 * 0x28 + static_cast<int>(from.x);
+                    int                   y = row * 0x28 + static_cast<int>(from.y);
                     ShopDataMove.IconMoveTarSet(space, icon, item_no, &record, x, y, 1);
 
                     if (icon < 0 || icon >= 20) {
@@ -1579,8 +1449,9 @@ int ChargeShopKey() {
                     int space = GetBoardSpace(stock_item, &page);
                     int icon = space - ShopMenu.board.top_row * 5;
                     int row = ShopMenu.board.cursor / 5 - ShopMenu.stock_top_row;
-                    int x = ShopMenu.board.cursor % 5 * 0x28 + 0x34;
-                    int y = row * 0x28 + 0x94;
+                    const ui::node::Rect2 from = ShopPlace(false, "stock_start");
+                    int                   x = ShopMenu.board.cursor % 5 * 0x28 + static_cast<int>(from.x);
+                    int                   y = row * 0x28 + static_cast<int>(from.y);
                     ShopDataMove.IconMoveTarSet(space, icon, stock_item, &stock, x, y, 0);
 
                     if (icon < 0 || icon >= 20) {
@@ -2251,291 +2122,6 @@ void ShopModelMsgFunc(int shop_kind);
 
 } // namespace
 
-void DrawChargeShop() {
-    int text_x;
-    int text_y;
-
-    setbilinear(0);
-    MenuWorldTrans(&MenuCamera);
-    int bright = 0x40;
-
-    switch (ShopMenu.talk_mode) {
-        case SHOP_TALK_FADE_IN:
-            bright = 0x80 - ShopMenu.step_count * 3;
-            break;
-        case SHOP_TALK_FADE_OUT:
-            bright = ShopMenu.step_count * 3 + 0x40;
-            break;
-    }
-
-    if (bright < 0x40) {
-        bright = 0x40;
-    }
-
-    if (bright > 0x80) {
-        bright = 0x80;
-    }
-
-    FrameImageDraw(bright, 0x80);
-
-    if (ShopMenu.ready != 0) {
-        int cur_x;
-        int top_row;
-        int state;
-        MenuTextureReload(ShopMenu.tex_block);
-        DrawPersonalBoard(0x154, 0x84, ShopMenu.board.page, 0x80, 0);
-        CommonTrushDraw(0x232, 0x118, 0x80);
-        CommonMoneyBoardDraw(0x163, 0x12C, ShopUserStatusPt->money, 0x80);
-        ChargeShopBoardDraw(0x32, 0x84, 0x80);
-
-        if (ShopHaveItemPt->item_no < ITEM_ATTACH_START) {
-            ChargeShopLRDraw(0x80);
-        }
-
-        switch (ShopMenu.talk_mode) {
-            case SHOP_TALK_GOODBYE:
-            case SHOP_TALK_LEAVE_PROMPT:
-                break;
-            default:
-                switch (ShopMenu.side) {
-                    case SHOP_SIDE_STOCK:
-                        cur_x = 0x22;
-                        top_row = ShopMenu.stock_top_row;
-                        break;
-                    case SHOP_SIDE_PERSONAL:
-                        cur_x = 0x144;
-                        top_row = ShopMenu.board.top_row;
-                        break;
-                }
-
-                if (ShopHaveItemPt->item_no >= ITEM_ATTACH_START) {
-                    state = 2;
-                } else {
-                    switch (ShopMenu.side) {
-                        case SHOP_SIDE_PERSONAL:
-                            state = SearchBoardNowPosItemExist(ShopMenu.board.page, ShopMenu.board.cursor);
-
-                            if (state <= 0) {
-                                state = 0;
-                            } else {
-                                state = 1;
-                            }
-
-                            break;
-                        case SHOP_SIDE_STOCK:
-                            state = ShopStockPt->SearchSpace(ShopMenu.board.cursor, ShopMenu.board.page);
-
-                            if (state > 0) {
-                                state = 1;
-                            }
-
-                            break;
-                    }
-                }
-
-                ShopCurDraw(cur_x, 0x90, ShopMenu.board.cursor, top_row, 0, state, 0x80);
-                break;
-        }
-
-        DrawShopIcon(0x4C, 0x2A, 1, 0x80);
-        ShopDataMove.IconAutoMoveDraw();
-        ShopDataMove.IconAutoMove(ChargeOrShopFlag, 0);
-
-        if (ShopMenu.talk_mode == SHOP_TALK_CHARGE_PUT_PROMPT || ShopMenu.talk_mode == SHOP_TALK_CHARGE_TAKE_PROMPT) {
-            int prompt[2] = {0x516, 0x517};
-
-            if (CommonMenuMes1.mes_made != prompt[ShopMenu.talk_mode - SHOP_TALK_CHARGE_PUT_PROMPT]) {
-                CommonMenuMes1.MakeMesWin(prompt[ShopMenu.talk_mode - SHOP_TALK_CHARGE_PUT_PROMPT]);
-            }
-
-            CommonMenuMes1.text_x = 0x14A;
-            CommonMenuMes1.text_y = 0xBE;
-
-            if (ShopMenu.talk_mode == SHOP_TALK_CHARGE_PUT_PROMPT) {
-                CommonMenuMes1.text_x = 0x96;
-            }
-
-            CommonMenuMes1.stay_frame = true;
-            CommonMenuMes1.Step();
-            CommonMenuMes1.DrawMesWin();
-        } else {
-            CommonMenuMes1.stay_frame = false;
-        }
-
-        MenuHelpWinDraw(static_cast<int>(ShopHelpWinPos[0]), static_cast<int>(ShopHelpWinPos[1]), ShopHelpWinW, ShopHelpWinH, 0x80);
-        GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
-        CommonMenuMes2.text_x = static_cast<int>(ShopHelpWinPos[0] + text_x);
-        CommonMenuMes2.text_y = static_cast<int>(ShopHelpWinPos[1] + text_y);
-    }
-
-    if (ShopMenu.person_state == 2) {
-        ShopPersonDraw(ShopMenu.shop_no);
-    }
-
-    if (ShopMenu.ready != 0) {
-        MenuTextureReload(CommonMenuMes2.tex_block);
-        CommonMenuMes2.Step();
-        CommonMenuMes2.DrawMesWin();
-
-        if (ShopHaveItemPt->item_no < ITEM_ATTACH_START) {
-            int mes_no = 0x519;
-            u8  plate_x[7][2] = {
-                {0xA2, 0xB4},
-                {0xB4, 0xB4},
-                {0xB4, 0xB4},
-                {0x78, 0x78},
-                {0xAA, 0xB4},
-                {0xB4, 0xB4},
-                {0xB4, 0xB4}
-            };
-            AtoraNameMes.text_x = plate_x[ShopMenu.lang][0];
-
-            if (ShopMenu.side == SHOP_SIDE_PERSONAL) {
-                mes_no = 0x518;
-                AtoraNameMes.text_x = plate_x[ShopMenu.lang][1];
-            }
-
-            if (AtoraNameMes.mes_made != mes_no) {
-                AtoraNameMes.MakeMesWin(mes_no);
-            }
-
-            AtoraNameMes.stay_frame = true;
-            AtoraNameMes.text_y = SCREEN_HEIGHT - 0x5E;
-            AtoraNameMes.Step();
-            AtoraNameMes.DrawMesWin();
-        }
-    }
-
-    ShopModelMsgFunc(SHOP_KIND_CHARGE);
-    ShopFadeoutDraw();
-    setbilinear(1);
-}
-
-namespace {
-
-void AddChargeShopMax(ui::node::Control &parent, int max, int x, int y, int alpha) {
-    int left = x + 0xD2;
-    int top = y - 0x28;
-
-    AddMenuSprite(parent, ShopBoard, CRect_i_(left, top + 1, 0x30, 0x2F), CRect_i_(0x100, 0x90, 0x30, 0x30)).modulate.a = MenuAlpha(alpha);
-    RECT digits = {0x90, 0xDC, 12, 13};
-    left = x + 0xF7;
-    top = y - 0xE;
-    AddMenuNumber(parent, max, left, top, ShopBoard, digits, 1, alpha);
-    left = x + 0xF2;
-    top = y - 0x22;
-    int count = 0;
-
-    switch (ShopMenu.board.page) {
-        case BOARD_PAGE_ITEM:
-            for (int i = 0; i < 60; i++) {
-                if (ShopStockPt->dungeon_items[i] >= ITEM_DUNGEON_START) {
-                    count++;
-                }
-            }
-
-            break;
-        case BOARD_PAGE_WEAPON:
-            for (int i = 0; i < 30; i++) {
-                if (ShopStockPt->weapons[i].item_no >= ITEM_WEAPON_START) {
-                    count++;
-                }
-            }
-
-            break;
-        case BOARD_PAGE_ATTACH:
-            for (int i = 0; i < 30; i++) {
-                if (ShopStockPt->attachments[i].item_no >= ITEM_ATTACH_START) {
-                    count++;
-                }
-            }
-
-            break;
-    }
-
-    AddMenuNumber(parent, count, left, top, ShopBoard, digits, 1, alpha);
-}
-
-
-} // namespace
-
-void AddChargeShopBoard(ui::node::Control &parent, int x, int y, int alpha) {
-    auto items = std::make_unique<s16[]>(60);
-    auto values = std::make_unique<u8[]>(60);
-    int  top = y + 9;
-    int  bottom = y + 0xA9;
-    int  left = x + 0x14;
-    int  board_y = y + 6 - ShopMenu.stock_top_row * 0x28;
-
-    ShopMenu.stock_y += (static_cast<float>(board_y) - ShopMenu.stock_y) / 4.0f;
-    board_y = static_cast<int>(ShopMenu.stock_y);
-    AddPersonalBoardCells(parent, 0, left, board_y, top, bottom, ShopBoard, alpha);
-
-    int board_mode = ShopMenu.board.page;
-    int i = 0;
-
-    switch (board_mode) {
-        case BOARD_PAGE_WEAPON:
-            for (i = 0; i < 30; i++) {
-                items[i] = ShopStockPt->weapons[i].item_no;
-                values[i] = 0;
-            }
-
-            break;
-        case BOARD_PAGE_ITEM:
-            for (i = 0; i < 60; i++) {
-                items[i] = ShopStockPt->dungeon_items[i];
-                values[i] = 0;
-            }
-
-            break;
-        case BOARD_PAGE_ATTACH:
-            for (i = 0; i < 30; i++) {
-                items[i] = ShopStockPt->attachments[i].item_no;
-
-                if (item::AttachmentRoll(items[i]) >= 0) {
-                    values[i] = ShopStockPt->attachments[i].status[item::AttachmentRoll(items[i])];
-                } else if (items[i] == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-                    values[i] = ShopStockPt->attachments[i].sphere_weapon_no;
-                } else {
-                    values[i] = 0;
-                }
-            }
-
-            break;
-    }
-
-    for (; i < 60; i++) {
-        items[i] = -1;
-        values[i] = 0;
-    }
-
-    AddShopIcons(parent, items.get(), values.get(), 60, left + 4, board_y + 6, top, bottom, 0x80);
-
-    int tag = 0;
-
-    switch (board_mode) {
-        case BOARD_PAGE_ITEM:
-            tag += 0xC;
-            break;
-        case BOARD_PAGE_WEAPON:
-            tag += 0xA;
-            break;
-        case BOARD_PAGE_ATTACH:
-            tag = 1;
-            break;
-    }
-
-    AddPersonalBoardTag(parent, board_mode, x, y, ShopBoard, tag, alpha);
-    AddPersonalBoardFrame(parent, x, y, ShopBoard, alpha);
-    AddPersonalBoardScrollBar(parent, ChargeShopMax[board_mode], x, y, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, alpha);
-    AddChargeShopMax(parent, ChargeShopMax[board_mode], x, y, alpha);
-}
-
-void ChargeShopBoardDraw(int x, int y, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddChargeShopBoard(parent, x, y, alpha); });
-}
-
 namespace {
 
 /**
@@ -3067,308 +2653,6 @@ int CheckSideKey2() {
     }
 
     return 0;
-}
-
-namespace {
-
-/**
- * Draws the item shop's board with its goods and their prices.
- */
-void AddItemShopBoard2(ui::node::Control &parent, int x, int y, int alpha) {
-    int top = y + 9;
-    int bottom = y + 0xA9;
-    int board_y;
-    int left = x + 0x14;
-
-    board_y = y + 6 - ShopMenu.stock_top_row * 0x28;
-    ShopMenu.stock_y += (static_cast<float>(board_y) - ShopMenu.stock_y) / 4.0f;
-    board_y = ShopMenu.stock_y;
-    AddPersonalBoardCells(parent, 0, left, board_y, top, bottom, ShopBoard, 0x80);
-
-    int icon_x = left + 2;
-    int icon_y = board_y + 6;
-
-    for (int i = 0; i < 0x1E; i++) {
-        int item = ShopListPt[i].item_no;
-        int num = 0;
-
-        if (item::AttachmentRoll(item) >= 0) {
-            num = ShopListPt[i].data.param[item::AttachmentRoll(item) + 4];
-        }
-
-        if (item == ITEM_ATTACH_SYNTHESIS_SPHERE) {
-            num = ShopListPt[i].data.param[1];
-        }
-
-        AddIconParts(parent, item, icon_x, icon_y, top, bottom, alpha, num);
-        icon_x += 0x28;
-
-        if (i % 5 == 4) {
-            icon_x = left + 2;
-            icon_y += 0x28;
-        }
-    }
-
-    AddSellTicket_2(parent, left + 2, board_y + 6, top, bottom, 0x80);
-
-    CRect_i_ screen(x, y - 0x13, 0x80, 0x14);
-    CRect_i_ texel(0x100, 0x7C, 0x80, 0x14);
-    AddMenuSprite(parent, ShopBoard, screen, texel).modulate.a = MenuAlpha(alpha);
-    screen.x += 0x80;
-    texel.x += 0x80;
-    texel.y = 0x1C;
-    AddMenuSprite(parent, ShopBoard, screen, texel).modulate.a = MenuAlpha(alpha);
-
-    AddPersonalBoardFrame(parent, x, y, ShopBoard, 0x80);
-    AddPersonalBoardScrollBar(parent, 0x1E, x, y, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, 0x80);
-    AddCheckButton(parent, x + 0xA8, y + 0xAA, 0x80);
-}
-
-void DrawItemShopBoard2(int x, int y, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddItemShopBoard2(parent, x, y, alpha); });
-}
-
-/**
- * Draws the running total the purchase will come to.
- */
-void AddMoneyCheckBoard2(ui::node::Control &parent, int x, int y, int alpha) {
-    AddMenuSprite(parent, ShopBoard, CRect_i_(x, y + 1, 0x60, 0x1B), CRect_i_(0xD0, 0xC0, 0x60, 0x1C)).modulate.a = MenuAlpha(alpha);
-    int  buy = BuyMoneyCheck2();
-    int  balance = SellMoneyCheck2() - buy;
-    RECT digits = {0, 0xDC, 0xC, 0xC};
-    int  u;
-    int  v;
-
-    if (balance < 0) {
-        digits.y += 0xC;
-        u = 0x84;
-        v = 0xE8;
-    }
-
-    if (balance > 0) {
-        digits.y += 0x18;
-        u = 0x78;
-        v = 0xF4;
-    }
-
-    x += 0x54;
-    y += 7;
-    x = AddMenuNumber(parent, abs(balance), x, y, ShopBoard, digits, 1, alpha);
-
-    if (balance != 0) {
-        AddMenuSprite(parent, ShopBoard, CRect_i_(x - 0xC, y, 0xC, 0xC), CRect_i_(u, v, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
-    }
-}
-
-void DrawMoneyCheckBoard2(int x, int y, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddMoneyCheckBoard2(parent, x, y, alpha); });
-}
-
-/**
- * Draws the shop's confirmation button.
- */
-void AddCheckButton(ui::node::Control &parent, int x, int y, int alpha) {
-    int u = 0x130;
-
-    switch (ShopMenu.talk_mode) {
-        case SHOP_TALK_BUTTON_FLASH:
-            u = 0x190;
-
-            if (ShopMenu.step_count > 8) {
-                ShopMenu.talk_mode = SHOP_TALK_NONE;
-            }
-
-            break;
-    }
-
-    AddMenuSprite(parent, ShopBoard, CRect_i_(x, y, 0x60, 0x20), CRect_i_(u, 0x90, 0x60, 0x20)).modulate.a = MenuAlpha(alpha);
-}
-
-
-/**
- * Draws the small price ticket, clipped to the digits it has to show.
- */
-void AddSmallSellTicket(ui::node::Control &parent, int selected, int x, int y, int clip_top, int clip_bottom, int alpha) {
-    int draw_x = x + 0x16;
-    int draw_y = y + 0x18;
-    int v = 0xB0;
-    int height = 0xC;
-
-    if (selected) {
-        v = 0xBC;
-    }
-
-    if (!(clip_top < draw_y + 0xC && clip_bottom > draw_y)) {
-        return;
-    }
-
-    MenuTextureClip(draw_y, v, height, clip_top, clip_bottom);
-    AddMenuSprite(parent, ShopBoard, CRect_i_(draw_x, draw_y, 0x10, height), CRect_i_(0x130, v, 0x10, height)).modulate.a = MenuAlpha(alpha);
-}
-
-
-/**
- * Draws the large price ticket of the shop slot under the cursor.
- */
-void AddBigSellTicket(ui::node::Control &parent, int selected, int money, int x, int y, int alpha) {
-    int  draw_x = x + 0x12;
-    int  draw_y = y + 0x14;
-    int  u = 0x1A0;
-    RECT clip = {0x140, 0xB0, 8, 0xC};
-
-    if (selected) {
-        u = 0x1CC;
-        clip.y += 0xC;
-    }
-
-    AddMenuSprite(parent, ShopBoard, CRect_i_(draw_x, draw_y, 0x2C, 0x20), CRect_i_(u, 0xB0, 0x2C, 0x20)).modulate.a = MenuAlpha(alpha);
-    AddMenuNumber(parent, money, draw_x + 0x24, draw_y + 0xE, ShopBoard, clip, 0, alpha);
-}
-
-void DrawBigSellTicket(int selected, int money, int x, int y, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddBigSellTicket(parent, selected, money, x, y, alpha); });
-}
-
-/**
- * Draws the selling price ticket of one shop slot.
- */
-void AddSellTicket_2(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int alpha) {
-    int draw_x = x;
-    int draw_y = y;
-    int visible;
-    int selected;
-    int state;
-    int i;
-
-    for (i = 0; i < 30; i++) {
-        state = ShopBoardInfo[i];
-
-        if (state == SHOP_SLOT_EMPTY) {
-            draw_x += 0x28;
-
-            if (i % 5 == 4) {
-                draw_x = x;
-                draw_y += 0x28;
-            }
-        } else {
-            visible = true;
-
-            if (ShopListPt[i].item_no < ITEM_ATTACH_START) {
-                visible = false;
-            }
-
-            if (ShopMenu.side == SHOP_SIDE_STOCK && i == ShopMenu.board.cursor) {
-                visible = false;
-            }
-
-            selected = 0;
-
-            if (state == SHOP_SLOT_PLAYER_ITEM) {
-                selected = 1;
-            }
-
-            if (visible) {
-                AddSmallSellTicket(parent, selected, draw_x, draw_y, clip_top, clip_bottom, alpha);
-            }
-
-            draw_x += 0x28;
-
-            if (i % 5 == 4) {
-                draw_x = x;
-                draw_y += 0x28;
-            }
-        }
-    }
-}
-
-
-/**
- * Draws the price ticket of one shop slot, small or large according to the price.
- */
-void AddLocalTicket(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int slot, int item_no, int alpha) {
-    int money;
-    int ticket_x;
-    int ticket_y;
-
-    if (slot == ShopMenu.board.cursor && ShopMenu.side == SHOP_SIDE_PERSONAL) {
-        money = CalItemMoney(item_no, 0);
-
-        if (money < 0) {
-            money = 1;
-        }
-
-        ticket_x = x + (slot % 5) * 0x28;
-        ticket_y = y + (slot / 5) * 0x28;
-
-        if (ticket_y >= clip_top || ticket_y < clip_bottom) {
-            AddBigSellTicket(parent, 0, money, ticket_x, ticket_y, 0x80);
-        }
-    } else {
-        ticket_x = x + (slot % 5) * 0x28;
-        ticket_y = y + (slot / 5) * 0x28;
-        AddSmallSellTicket(parent, 0, ticket_x, ticket_y, clip_top, clip_bottom, alpha);
-    }
-}
-
-
-} // namespace
-
-void AddSellTicket22(ui::node::Control &parent, int x, int y, int clip_top, int clip_bottom, int alpha) {
-    int             page = ShopMenu.board.page;
-    int             board_max[3] = {100, 60, 40};
-    int             i;
-    int             j;
-    int             item_no;
-    ITEM_PACK      *pack = &ShopUserStatusPt->item_pack;
-    DNG_CONSUMABLE *attach = ShopUserStatusPt->consumable_items;
-    WEAPON_HAVE    *weapons;
-
-    switch (page) {
-        case BOARD_PAGE_ITEM:
-            for (i = 0; i < 100; i++) {
-                if (ItemBoardInfo[i] == SHOP_SLOT_SHOP_GOOD) {
-                    item_no = pack->item[i];
-
-                    if (item_no >= ITEM_DUNGEON_START) {
-                        AddLocalTicket(parent, x, y, clip_top, clip_bottom, i, item_no, alpha);
-                    }
-                }
-            }
-
-            break;
-        case BOARD_PAGE_WEAPON:
-            for (i = 0; i < 6; i++) {
-                weapons = ShopUserStatusPt->chara_weapons[i];
-
-                for (j = 0; j < 10; j++) {
-                    if (WeaponBoardInfo[i][j] == SHOP_SLOT_SHOP_GOOD) {
-                        item_no = weapons[j].item_no;
-
-                        if (item_no >= ITEM_WEAPON_START) {
-                            AddLocalTicket(parent, x, y, clip_top, clip_bottom, j + i * 10, item_no, 0x80);
-                        }
-                    }
-                }
-            }
-
-            break;
-        case BOARD_PAGE_ATTACH:
-            for (i = 0; i < 40; i++) {
-                if (AttachBoardInfo[i] == SHOP_SLOT_SHOP_GOOD) {
-                    item_no = attach[i].id;
-
-                    if (item_no >= ITEM_ATTACH_START) {
-                        AddLocalTicket(parent, x, y, clip_top, clip_bottom, i, item_no, 0x80);
-                    }
-                }
-            }
-
-            break;
-    }
-}
-
-void DrawSellTicket22(int x, int y, int clip_top, int clip_bottom, int alpha) {
-    DrawMenuTree([&](ui::node::Control &parent) { AddSellTicket22(parent, x, y, clip_top, clip_bottom, alpha); });
 }
 
 namespace {
@@ -4347,8 +3631,9 @@ int ItemShopKey2() {
 
                     ShopMenu.board.page = page;
                     int row = ShopMenu.board.cursor / 5 - ShopMenu.stock_top_row;
-                    int x = ShopMenu.board.cursor % 5 * 0x28 + 0x34;
-                    int y = row * 0x28 + 0x94;
+                    const ui::node::Rect2 from = ShopPlace(true, "stock_start");
+                    int                   x = ShopMenu.board.cursor % 5 * 0x28 + static_cast<int>(from.x);
+                    int                   y = row * 0x28 + static_cast<int>(from.y);
                     ShopDataMove.IconMoveTarSet(space, icon, item_no, &record, x, y, 0);
 
                     if (icon < 0 || icon >= 20) {
@@ -4946,256 +4231,498 @@ int ItemShopKey2() {
     return result;
 }
 
-void ItemShopDraw2() {
-    int cur_x;
-    int pos_y;
-    int top_row;
-    int state;
-    int text_x;
-    int text_y;
+void SetPriceTag(ui::node::ScreenValues &values, const std::string &under, bool sold, int money, int x, int y) {
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y)});
+    values.Set(under + "sold", sold ? 1.0 : 0.0);
+    values.Set(under + "money", static_cast<double>(money));
+}
+
+void SetShopTickets(ui::node::ScreenValues &values, const std::string &under, int x, int y, int above, int count, int top, int bottom,
+                    const std::function<int(int)> &ticket) {
+    int first = 0;
+    while (first * 5 < count && y + first * 0x28 + 0x24 <= top) {
+        first++;
+    }
+
+    // The grid's values, named once for each place it stands in.
+    struct Cell {
+        std::string marked, sold, cut;
+    };
+    struct Row {
+        std::string         cells;
+        std::array<Cell, 5> cell;
+    };
+    static std::map<std::string, std::array<Row, 6>, std::less<>> all;
+    auto                                                          found = all.find(under);
+    if (found == all.end()) {
+        found = all.emplace(under, std::array<Row, 6>{}).first;
+        for (std::size_t row = 0; row < found->second.size(); row++) {
+            Row &names = found->second[row];
+            names.cells = std::format("{}rows.{}.cells", under, row);
+            for (std::size_t i = 0; i < names.cell.size(); i++) {
+                const std::string cell = std::format("{}.{}.", names.cells, i);
+                names.cell[i] = {cell + "marked", cell + "sold", cell + "cut"};
+            }
+        }
+    }
+
+    std::size_t shown = 0;
+    for (int row = first; row * 5 < count && y + row * 0x28 + 0x18 < bottom && shown < found->second.size(); row++, shown++) {
+        const Row &names = found->second[shown];
+        values.Set(names.cells, 5.0);
+        for (int i = 0; i < 5; i++) {
+            const Cell &cell = names.cell[static_cast<std::size_t>(i)];
+            const int   kind = ticket(row * 5 + i);
+            values.Set(cell.marked, kind >= 0);
+            values.Set(cell.sold, kind > 0 ? 1.0 : 0.0);
+            values.Set(cell.cut, ui::node::Vec2{static_cast<float>(top), static_cast<float>(bottom)});
+        }
+    }
+
+    values.Set(under + "position", ui::node::Vec2{static_cast<float>(x), static_cast<float>(y + first * 0x28 - above)});
+    values.Set(under + "rows", static_cast<double>(shown));
+}
+
+void SetShopBalance(ui::node::ScreenValues &values, const std::string &under, int balance) {
+    // In its own digits for each: nothing, owed, or coming to the player.
+    values.Set(under + "amount", static_cast<double>(abs(balance)));
+    values.Set(under + "sign", balance < 0 ? 1.0 : balance > 0 ? 2.0 : 0.0);
+    values.Set(under + "before", ui::node::Vec2{static_cast<float>(0x54 - GetNumberKeta(abs(balance)) * 11), 7.0f});
+    values.Set(under + "owes", balance < 0);
+    values.Set(under + "gets", balance > 0);
+}
+
+namespace {
+
+// The pictures of the game behind the shops, brighter as they open and close.
+int ShopBackdrop(int leaving) {
+    switch (ShopMenu.talk_mode) {
+        case SHOP_TALK_FADE_IN:
+            return std::clamp(0x80 - ShopMenu.step_count * 3, 0x40, 0x80);
+        case SHOP_TALK_FADE_OUT:
+            return std::clamp(ShopMenu.step_count * leaving + 0x40, 0x40, 0x80);
+        default:
+            return 0x40;
+    }
+}
+
+// Where a shop's own board's first row stands this tick, easing to where its top row puts it.
+int EaseStock(int y) {
+    const int target = y + 6 - ShopMenu.stock_top_row * 0x28;
+    ShopMenu.stock_y += (static_cast<float>(target) - ShopMenu.stock_y) / 4.0f;
+    return static_cast<int>(ShopMenu.stock_y);
+}
+
+// The arrows over the board the cursor is on, which turn its page.
+void SetShopArrows(ui::node::ScreenValues &values, bool shown) {
+    values.Set("has_stock_arrows", shown && ShopMenu.side == SHOP_SIDE_STOCK);
+    values.Set("has_own_arrows", shown && ShopMenu.side == SHOP_SIDE_PERSONAL);
+    SetPageArrows(values, "stock_arrows.", 0x42, 0xD8);
+    SetPageArrows(values, "own_arrows.", 0x42, 0xE6);
+}
+
+// The shops' cursor, easing to what it's on: its frame, what it holds, and the hand; `select` 1 over something to take, 2 holding it.
+void SetShopCursor(ui::node::ScreenValues &values, bool item_shop, int select) {
+    const bool        on_button = ShopMenu.side == SHOP_SIDE_CHECK_BUTTON;
+    const std::string side = ShopMenu.side == SHOP_SIDE_PERSONAL ? "own" : "stock";
+    const auto        place = [item_shop](std::string_view path) { return ShopPlace(item_shop, path); };
+    ui::node::Rect2   hand = place(side + "_hand");
+    ui::node::Rect2   frame = place(side + "_cursor");
+
+    if (on_button) {
+        hand = place("button_hand");
+        frame = place("button_cursor");
+    } else if (ShopMenu.board.cursor_area == PERSONAL_BOARD_AREA_TRASH) {
+        hand = place("trash_hand");
+        frame = place("trash_cursor");
+    } else {
+        const int   top_row = ShopMenu.side == SHOP_SIDE_PERSONAL ? ShopMenu.board.top_row : static_cast<int>(ShopMenu.stock_top_row);
+        const float across = static_cast<float>(ShopMenu.board.cursor % 5 * 0x28);
+        const float down = static_cast<float>(std::clamp(ShopMenu.board.cursor / 5 - top_row, 0, 3) * 0x28);
+        hand.x += across;
+        hand.y += down;
+        frame.x += across;
+        frame.y += down;
+    }
+
+    SetCursorFrame(values, "cursor.frame.", frame.x, frame.y, static_cast<int>(frame.w), static_cast<int>(frame.h), 0, StayTex, 0x80);
+
+    if (select != 0) {
+        hand.x += 34.0f;
+        hand.y += 20.0f;
+    }
+
+    ShopMenu.cursor_x += (hand.x - ShopMenu.cursor_x) / 4.0f;
+    ShopMenu.cursor_y += (hand.y - ShopMenu.cursor_y) / 4.0f;
+    const int x = static_cast<int>(ShopMenu.cursor_x);
+    const int y = static_cast<int>(ShopMenu.cursor_y);
+    values.Set("has_held", select == 2 && SetHeldItem(values, "held.", x, y, 0, -0xE));
+    SetCursorHand(values, "cursor.hand.", x, y, 1, select * 0x20 + 0x40);
+    CursorVibeCnt++;
+
+    if (CursorVibeCnt >= 0x202FBF00) {
+        CursorVibeCnt = 0;
+    }
+}
+
+// The help window under the boards, and where its words go in it.
+void SetShopHelp(ui::node::ScreenValues &values, bool item_shop) {
+    // Where the document has it, but for the languages whose window stands elsewhere.
+    const std::string     page = item_shop ? "shop" : "storage";
+    const ui::node::Rect2 message = ShopPlace(item_shop, page + "/help/message");
+    const float           x = ShopHelpWinPos[0] - 318.0f;
+    const float           y = ShopHelpWinPos[1] - 352.0f;
+    int                   text_x = 0;
+    int                   text_y = 0;
+    SetHelpWindow(values, "help.", static_cast<int>(x), static_cast<int>(y), ShopHelpWinW, ShopHelpWinH, 0x80);
+    GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
+    CommonMenuMes2.text_x = static_cast<int>(message.x + x) + text_x - 20;
+    CommonMenuMes2.text_y = static_cast<int>(message.y + y) + text_y - 12;
+}
+
+// A message of the game's at a place, its own window until message windows are on the framework.
+ui::node::ScreenStep ShopMessage(ClsMes &message, int mes_no, const ui::node::Rect2 &at, int shift) {
+    return ui::node::ScreenStep([&message, mes_no, at, shift](ui::node::Canvas &, const ui::node::Color &) {
+        if (message.mes_made != mes_no) {
+            message.MakeMesWin(mes_no);
+        }
+
+        message.stay_frame = true;
+        message.text_x = static_cast<int>(at.x) + shift;
+        message.text_y = static_cast<int>(at.y);
+        message.Step();
+        message.DrawMesWin();
+    });
+}
+
+// What the shops' two scenes share about the boards: the game behind them, the keeper, and the help's words.
+void SetShopSteps(ui::node::ScreenValues &values, int bright) {
+    values.Set("behind", ui::node::ScreenStep([bright](ui::node::Canvas &, const ui::node::Color &) { FrameImageDraw(bright, 0x80); }));
+    values.Set("is_ready", ShopMenu.ready != 0);
+    values.Set("has_person", ShopMenu.person_state == 2);
+    values.Set("person", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) { ShopPersonDraw(ShopMenu.shop_no); }));
+    values.Set("help_text", ui::node::ScreenStep([](ui::node::Canvas &, const ui::node::Color &) {
+                   MenuTextureReload(CommonMenuMes2.tex_block);
+                   CommonMenuMes2.Step();
+                   CommonMenuMes2.DrawMesWin();
+               }));
+}
+
+// What a scene of a shop's ends with: the keeper's bubble and the fade, then retail's filter again.
+void FinishShopDraw(int kind) {
+    ShopModelMsgFunc(kind);
+    ShopFadeoutDraw();
+    setbilinear(1);
+}
+
+// The item in a cell of the storage's page, and the number or the weapon its icon shows.
+BoardItem StoredItem(int cell) {
+    switch (ShopMenu.board.page) {
+        case BOARD_PAGE_WEAPON:
+            return {cell < 30 ? ShopStockPt->weapons[cell].item_no : -1, 0};
+        case BOARD_PAGE_ITEM:
+            return {ShopStockPt->dungeon_items[cell], 0};
+        case BOARD_PAGE_ATTACH: {
+            if (cell >= 30) {
+                return {};
+            }
+            const ATTACH_LIST &attachment = ShopStockPt->attachments[cell];
+            const int          item_no = attachment.item_no;
+            if (item::AttachmentRoll(item_no) >= 0) {
+                return {item_no, static_cast<u8>(attachment.status[item::AttachmentRoll(item_no)])};
+            }
+            return {item_no, item_no == ITEM_ATTACH_SYNTHESIS_SPHERE ? static_cast<u8>(attachment.sphere_weapon_no) : 0};
+        }
+        default:
+            return {};
+    }
+}
+
+// How many of the storage's page are taken.
+int StoredCount() {
+    int count = 0;
+
+    switch (ShopMenu.board.page) {
+        case BOARD_PAGE_ITEM:
+            for (int i = 0; i < 60; i++) {
+                count += ShopStockPt->dungeon_items[i] >= ITEM_DUNGEON_START ? 1 : 0;
+            }
+
+            break;
+        case BOARD_PAGE_WEAPON:
+            for (int i = 0; i < 30; i++) {
+                count += ShopStockPt->weapons[i].item_no >= ITEM_WEAPON_START ? 1 : 0;
+            }
+
+            break;
+        case BOARD_PAGE_ATTACH:
+            for (int i = 0; i < 30; i++) {
+                count += ShopStockPt->attachments[i].item_no >= ITEM_ATTACH_START ? 1 : 0;
+            }
+
+            break;
+        default:
+            break;
+    }
+
+    return count;
+}
+
+// The storage's own board (game:storage_board).
+void SetStorageBoard(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &at) {
+    const int x = static_cast<int>(at.x);
+    const int y = static_cast<int>(at.y);
+    const int page = ShopMenu.board.page;
+
+    SetGoodsBoard(values, under, x, y, EaseStock(y), x + 0x18, 60, ChargeShopMax[page], ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, StoredItem);
+    SetItemTabs(values, under + "tabs.", page, ShopBoard);
+    values.Set(under + "room", static_cast<double>(ChargeShopMax[page]));
+    values.Set(under + "held", static_cast<double>(StoredCount()));
+}
+
+// The item shop's board (game:shop_board), with a ticket on each of its goods.
+void SetShopBoard(ui::node::ScreenValues &values, const std::string &under, const ui::node::Rect2 &at) {
+    const int x = static_cast<int>(at.x);
+    const int y = static_cast<int>(at.y);
+    const int row_y = EaseStock(y);
+
+    SetGoodsBoard(values, under, x, y, row_y, x + 0x16, 30, 30, ShopMenu.stock_scroll, ShopMenu.stock_top_row, ShopBoard, [](int cell) {
+        const SHOP_ITEMLIST &good = ShopListPt[cell];
+        BoardItem            item{good.item_no, 0};
+        if (item::AttachmentRoll(good.item_no) >= 0) {
+            item.number = good.data.param[item::AttachmentRoll(good.item_no) + 4];
+        }
+        if (good.item_no == ITEM_ATTACH_SYNTHESIS_SPHERE) {
+            item.number = good.data.param[1];
+        }
+        return item;
+    });
+    // A ticket on each, but for the one under the cursor, which has its price instead.
+    SetShopTickets(values, under + "tickets.", 0x16, row_y + 6, y, 30, y + 9, y + 0xA9, [](int cell) {
+        const int  state = ShopBoardInfo[cell];
+        const bool shown = state != SHOP_SLOT_EMPTY && ShopListPt[cell].item_no >= ITEM_ATTACH_START &&
+                           !(ShopMenu.side == SHOP_SIDE_STOCK && cell == ShopMenu.board.cursor);
+        return !shown ? -1 : state == SHOP_SLOT_PLAYER_ITEM ? 1 : 0;
+    });
+
+    // The button, down for a few ticks of a press.
+    const bool pressed = ShopMenu.talk_mode == SHOP_TALK_BUTTON_FLASH;
+    values.Set(under + "pressed", pressed ? 1.0 : 0.0);
+    if (pressed && ShopMenu.step_count > 8) {
+        ShopMenu.talk_mode = SHOP_TALK_NONE;
+    }
+}
+
+// The tickets on the shop's goods carried to the player's board, its first cell at x and y on the screen, and the price of the one the cursor's on.
+void SetBoughtTickets(ui::node::ScreenValues &values, int x, int y, int top, int bottom) {
+    const int  page = ShopMenu.board.page;
+    // The shop's goods on the player's board, by cell, -1 for anything else.
+    const auto bought = [page](int cell) {
+        switch (page) {
+            case BOARD_PAGE_ITEM: {
+                const int item_no = ShopUserStatusPt->item_pack.item[cell];
+                return ItemBoardInfo[cell] == SHOP_SLOT_SHOP_GOOD && item_no >= ITEM_DUNGEON_START ? item_no : -1;
+            }
+            case BOARD_PAGE_WEAPON: {
+                const int item_no = ShopUserStatusPt->chara_weapons[cell / 10][cell % 10].item_no;
+                return WeaponBoardInfo[cell / 10][cell % 10] == SHOP_SLOT_SHOP_GOOD && item_no >= ITEM_WEAPON_START ? item_no : -1;
+            }
+            case BOARD_PAGE_ATTACH: {
+                const int item_no = ShopUserStatusPt->consumable_items[cell].id;
+                return AttachBoardInfo[cell] == SHOP_SLOT_SHOP_GOOD && item_no >= ITEM_ATTACH_START ? item_no : -1;
+            }
+            default:
+                return -1;
+        }
+    };
+    const int  count = page == BOARD_PAGE_ITEM ? 100 : page == BOARD_PAGE_WEAPON ? 60 : page == BOARD_PAGE_ATTACH ? 40 : 0;
+    const int  cursor = ShopMenu.side == SHOP_SIDE_PERSONAL ? ShopMenu.board.cursor : -1;
+    SetShopTickets(values, "own_tickets.", x, y, 0, count, top, bottom, [&](int cell) { return cell != cursor && bought(cell) >= 0 ? 0 : -1; });
+
+    // The one under the cursor has its price, wherever the board has scrolled.
+    const int item_no = cursor >= 0 && cursor < count ? bought(cursor) : -1;
+    if (item_no >= 0) {
+        const int money = CalItemMoney(item_no, 0);
+        values.Set("has_own_price", true);
+        SetPriceTag(values, "own_price.", false, money < 0 ? 1 : money, x + cursor % 5 * 0x28, y + cursor / 5 * 0x28);
+    }
+}
+
+// The storage's boards and everything over them, in the order retail drew them, which is the order some of them change what the next show.
+void SetStorage(ui::node::ScreenValues &values) {
+    const ui::node::Rect2 own = ShopPlace(false, "storage/own");
+    SetPersonalBoard(values, "own.", static_cast<int>(own.x), static_cast<int>(own.y), ShopMenu.board.page, 0x80);
+    SetCommonTrush(values, "trash.");
+    SetCommonMoneyBoard(values, "money.", ShopUserStatusPt->money);
+
+    SetStorageBoard(values, "stock.", ShopPlace(false, "storage/stock"));
+
+    const bool holding = ShopHaveItemPt->item_no >= ITEM_ATTACH_START;
+    SetShopArrows(values, !holding);
+
+    const bool has_cursor = ShopMenu.talk_mode != SHOP_TALK_GOODBYE && ShopMenu.talk_mode != SHOP_TALK_LEAVE_PROMPT;
+    values.Set("has_cursor", has_cursor);
+    if (has_cursor) {
+        int select = 0;
+
+        if (holding) {
+            select = 2;
+        } else if (ShopMenu.side == SHOP_SIDE_PERSONAL) {
+            select = SearchBoardNowPosItemExist(ShopMenu.board.page, ShopMenu.board.cursor) > 0 ? 1 : 0;
+        } else {
+            select = std::min<int>(ShopStockPt->SearchSpace(ShopMenu.board.cursor, ShopMenu.board.page), 1);
+        }
+
+        SetShopCursor(values, false, select);
+    }
+
+    ShopDataMove.SetIcon(values, "is_moving", "moving.");
+    ShopDataMove.IconAutoMove(ChargeOrShopFlag, 0);
+
+    const bool putting = ShopMenu.talk_mode == SHOP_TALK_CHARGE_PUT_PROMPT;
+    const bool taking = ShopMenu.talk_mode == SHOP_TALK_CHARGE_TAKE_PROMPT;
+    values.Set("is_putting", putting);
+    values.Set("is_taking", taking);
+    values.Set("put_prompt", ShopMessage(CommonMenuMes1, 0x516, ShopPlace(false, "storage/put_prompt"), 0));
+    values.Set("take_prompt", ShopMessage(CommonMenuMes1, 0x517, ShopPlace(false, "storage/take_prompt"), 0));
+    if (!putting && !taking) {
+        CommonMenuMes1.stay_frame = false;
+    }
+
+    SetShopHelp(values, false);
+}
+
+// What a press does on each board, its words further left in three of the languages.
+void SetStorageCaption(ui::node::ScreenValues &values) {
+    constexpr std::array<std::array<int, 2>, 7> kShift = {
+        {{-18, 0}, {0, 0}, {0, 0}, {-60, -60}, {-10, 0}, {0, 0}, {0, 0}}
+    };
+    const bool shown = ShopMenu.ready != 0 && ShopHaveItemPt->item_no < ITEM_ATTACH_START;
+    const bool own = ShopMenu.side == SHOP_SIDE_PERSONAL;
+    const auto &shift = kShift[static_cast<std::size_t>(ShopMenu.lang)];
+    values.Set("has_stock_caption", shown && !own);
+    values.Set("has_own_caption", shown && own);
+    values.Set("stock_caption", ShopMessage(AtoraNameMes, 0x519, ShopPlace(false, "stock_caption"), shift[0]));
+    values.Set("own_caption", ShopMessage(AtoraNameMes, 0x518, ShopPlace(false, "own_caption"), shift[1]));
+}
+
+// The item shop's boards and everything over them, in the order retail drew them, which is the order some of them change what the next show.
+void SetItemShop(ui::node::ScreenValues &values) {
+    const ui::node::Rect2 own = ShopPlace(true, "shop/own");
+    const ui::node::Rect2 stock = ShopPlace(true, "shop/stock");
+    const int             own_x = static_cast<int>(own.x);
+    const int             own_y = static_cast<int>(own.y);
+    const int             row_y = own_y + 7 - ShopMenu.board.top_row * 0x28;
+
+    ShopMenu.board.y += (static_cast<float>(row_y) - ShopMenu.board.y) / 4.0f;
+    SetItemBoard(values, "own.", own_x, own_y, own_x + 0x14, static_cast<int>(ShopMenu.board.y), ShopMenu.board.page, 0x80);
+    SetCommonTrush(values, "trash.");
+    SetCommonMoneyBoard(values, "money.", ShopUserStatusPt->money);
+    const int buy = BuyMoneyCheck2();
+    SetShopBalance(values, "balance.", SellMoneyCheck2() - buy);
+    SetShopBoard(values, "stock.", stock);
+    SetShopArrows(values, true);
+    ShopDataMove.SetIcon(values, "is_moving", "moving.");
+    ShopDataMove.IconAutoMove(ChargeOrShopFlag, 0);
+
+    const int cursor = ShopMenu.board.cursor;
+    int       select = 0;
+
+    if (ShopHaveItemPt->item_no >= ITEM_ATTACH_START) {
+        select = 2;
+    } else if (ShopMenu.side == SHOP_SIDE_PERSONAL) {
+        select = SearchBoardNowPosItemExist(ShopMenu.board.page, cursor) >= ITEM_ATTACH_START ? 1 : 0;
+    } else if (ShopMenu.side == SHOP_SIDE_STOCK) {
+        select = ShopListPt[cursor].item_no > ITEM_ATTACH_START ? 1 : 0;
+    }
+
+    values.Set("has_cursor", true);
+    SetShopCursor(values, true, select);
+
+    // The price of what the cursor is on: the shop's, or what it gives for the player's as it asks.
+    values.Set("has_price", false);
+    values.Set("has_own_price", false);
+    const int own_top = static_cast<int>(6.0f + ShopMenu.board.y);
+
+    if (ShopMenu.side == SHOP_SIDE_STOCK) {
+        const int item_no = ShopListPt[cursor].item_no;
+
+        if (item_no >= ITEM_ATTACH_START) {
+            const int selling = ShopBoardInfo[cursor] == SHOP_SLOT_PLAYER_ITEM ? 1 : 0;
+            int       money = CalItemMoney(item_no, selling);
+
+            if (item::KindOf(item_no) == item::Kind::Weapon) {
+                money += WeaponCalMoney(&ShopListPt[cursor].data.weapon, selling);
+            }
+
+            values.Set("has_price", true);
+            SetPriceTag(values, "price.", selling != 0, money < 0 ? 1 : money, static_cast<int>(stock.x) + 0x18 + cursor % 5 * 0x28,
+                        static_cast<int>(6.0f + ShopMenu.stock_y + static_cast<float>(cursor / 5 * 0x28)));
+        }
+    } else if (ShopMenu.side == SHOP_SIDE_PERSONAL && ShopMenu.talk_mode == SHOP_TALK_SELL_PROMPT) {
+        const int item_no = SearchBoardNowPosItemExist(ShopMenu.board.page, cursor);
+        int       money = CalItemMoney(item_no, 1);
+
+        if (ShopMenu.board.page == BOARD_PAGE_WEAPON && item::KindOf(item_no) == item::Kind::Weapon) {
+            money += WeaponCalMoney(&ShopUserStatusPt->chara_weapons[cursor / 10][cursor % 10], 1);
+        }
+
+        values.Set("has_own_price", true);
+        SetPriceTag(values, "own_price.", true, money <= 0 ? 1 : money, own_x + 0x16 + cursor % 5 * 0x28, own_top + cursor / 5 * 0x28);
+    }
+
+    SetBoughtTickets(values, own_x + 0x16, own_top, own_y + 9, own_y + 0xA9);
+    SetShopHelp(values, true);
+}
+
+// What a press does where the cursor is, and the shop's two questions.
+void SetItemShopWords(ui::node::ScreenValues &values) {
+    const bool ready = ShopMenu.ready != 0;
+    const bool buying = ready && ShopMenu.talk_mode == SHOP_TALK_BUY_PROMPT;
+    const bool selling = ready && ShopMenu.talk_mode == SHOP_TALK_SELL_PROMPT;
+    const int  caption = 0x4B6 + ShopMenu.side;
+    // The button's is longer in Spanish.
+    const int  shift = GetMenuLangFlag() == LANG_SPANISH && caption == 0x4B8 ? -0x12 : 0;
+
+    values.Set("has_caption", ready && ShopHaveItemPt->item_no < ITEM_ATTACH_START);
+    values.Set("caption", ShopMessage(AtoraNameMes, caption, ShopPlace(true, "caption"), shift));
+    values.Set("is_buying", buying);
+    values.Set("is_selling", selling);
+    values.Set("buy_prompt", ShopMessage(CommonMenuMes1, 0x4B4, ShopPlace(true, "buy_prompt"), ShopMenu.lang == LANG_JAPANESE ? 6 : 0));
+    values.Set("sell_prompt", ShopMessage(CommonMenuMes1, 0x4B5, ShopPlace(true, "sell_prompt"), 0));
+    if (ready && !buying && !selling) {
+        CommonMenuMes1.stay_frame = false;
+    }
+}
+
+} // namespace
+
+void DrawChargeShop() {
+    ui::node::ScreenValues &values = StorageScreen().Values();
 
     setbilinear(0);
     MenuWorldTrans(&MenuCamera);
-    int bright = 0x40;
-
-    switch (ShopMenu.talk_mode) {
-        case SHOP_TALK_FADE_IN:
-            bright = 0x80 - ShopMenu.step_count * 3;
-            break;
-        case SHOP_TALK_FADE_OUT:
-            bright = ShopMenu.step_count * 4 + 0x40;
-            break;
-    }
-
-    if (bright < 0x40) {
-        bright = 0x40;
-    }
-
-    if (bright > 0x80) {
-        bright = 0x80;
-    }
-
-    FrameImageDraw(bright, 0x80);
-
+    SetShopSteps(values, ShopBackdrop(3));
     if (ShopMenu.ready != 0) {
-        MenuTextureReload(ShopMenu.tex_block);
-        pos_y = 0x7F - ShopMenu.board.top_row * 0x28;
-        ShopMenu.board.y += (static_cast<float>(pos_y) - ShopMenu.board.y) / 4.0f;
-        cur_x = 0x168;
-        pos_y = static_cast<int>(ShopMenu.board.y);
-        DrawItemBoard(0x154, 0x78, 0x168, pos_y, ShopMenu.board.page, 0x80);
-        CommonTrushDraw(0x232, 0x10C, 0x80);
-        CommonMoneyBoardDraw(0x163, 0x120, ShopUserStatusPt->money, 0x80);
-        DrawMoneyCheckBoard2(0x1C8, 0x120, 0x80);
-        DrawItemShopBoard2(0x32, 0x78, 0x80);
-        ChargeShopLRDraw(0x80);
-        ShopDataMove.IconAutoMoveDraw();
-        ShopDataMove.IconAutoMove(ChargeOrShopFlag, 0);
-
-        switch (ShopMenu.side) {
-            case SHOP_SIDE_CHECK_BUTTON:
-            case SHOP_SIDE_STOCK:
-                cur_x = 0x22;
-                top_row = ShopMenu.stock_top_row;
-                break;
-            case SHOP_SIDE_PERSONAL:
-                cur_x = 0x144;
-                top_row = ShopMenu.board.top_row;
-                break;
-        }
-
-        state = 0;
-
-        if (ShopHaveItemPt->item_no >= ITEM_ATTACH_START) {
-            state = 2;
-        } else {
-            switch (ShopMenu.side) {
-                case SHOP_SIDE_PERSONAL:
-                    state = SearchBoardNowPosItemExist(ShopMenu.board.page, ShopMenu.board.cursor);
-
-                    if (state < ITEM_ATTACH_START) {
-                        state = 0;
-                    } else {
-                        state = 1;
-                    }
-
-                    break;
-                case SHOP_SIDE_STOCK:
-                    if (ShopListPt[ShopMenu.board.cursor].item_no > ITEM_ATTACH_START) {
-                        state = 1;
-                    } else {
-                        state = 0;
-                    }
-
-                    break;
-                case SHOP_SIDE_CHECK_BUTTON:
-                    break;
-            }
-        }
-
-        int on_button = 0;
-
-        switch (ShopMenu.side) {
-            case SHOP_SIDE_CHECK_BUTTON:
-                on_button = 1;
-                break;
-        }
-
-        ShopCurDraw(cur_x, 0x84, ShopMenu.board.cursor, top_row, on_button, state, 0x80);
-        DrawShopIcon(0x4C, 0x2A, 0, 0x80);
-
-        switch (ShopMenu.side) {
-            case SHOP_SIDE_STOCK: {
-                int cursor = ShopMenu.board.cursor;
-                int item_no = ShopListPt[cursor].item_no;
-
-                if (item_no >= ITEM_ATTACH_START) {
-                    int selling = 0;
-
-                    if (ShopBoardInfo[cursor] == SHOP_SLOT_PLAYER_ITEM) {
-                        selling = 1;
-                    }
-
-                    int money = CalItemMoney(item_no, selling);
-
-                    if (item::KindOf(item_no) == item::Kind::Weapon) {
-                        money += WeaponCalMoney(&ShopListPt[cursor].data.weapon, selling);
-                    }
-
-                    if (money < 0) {
-                        money = 1;
-                    }
-
-                    cur_x = cursor % 5 * 0x28 + 0x4A;
-                    pos_y = static_cast<int>(6.0f + ShopMenu.stock_y + static_cast<float>(cursor / 5 * 0x28));
-                    DrawBigSellTicket(selling, money, cur_x, pos_y, 0x80);
-                }
-
-                break;
-            }
-            case SHOP_SIDE_PERSONAL:
-                if (ShopMenu.talk_mode == SHOP_TALK_SELL_PROMPT) {
-                    int item_no;
-
-                    switch (ShopMenu.board.page) {
-                        case BOARD_PAGE_ITEM: {
-                            CUserStatus *status = ShopUserStatusPt;
-                            ITEM_PACK   *pack = &status->item_pack;
-                            item_no = pack->item[ShopMenu.board.cursor];
-                            break;
-                        }
-                        case BOARD_PAGE_ATTACH: {
-                            CUserStatus    *status = ShopUserStatusPt;
-                            DNG_CONSUMABLE *attach = status->consumable_items;
-                            item_no = attach[ShopMenu.board.cursor].id;
-                            break;
-                        }
-                        case BOARD_PAGE_WEAPON: {
-                            int          chara_no = ShopMenu.board.cursor / 10;
-                            CUserStatus *status = ShopUserStatusPt;
-                            WEAPON_HAVE *row = status->chara_weapons[chara_no];
-                            item_no = row[ShopMenu.board.cursor % 10].item_no;
-                            break;
-                        }
-                    }
-
-                    int ticket_y = static_cast<int>(6.0f + ShopMenu.board.y);
-                    int money = CalItemMoney(item_no, 1);
-
-                    if (item::KindOf(item_no) == item::Kind::Weapon) {
-                        int          chara_no = ShopMenu.board.cursor / 10;
-                        CUserStatus *status = ShopUserStatusPt;
-                        WEAPON_HAVE *row = status->chara_weapons[chara_no];
-                        money += WeaponCalMoney(&row[ShopMenu.board.cursor % 10], 1);
-                    }
-
-                    if (money <= 0) {
-                        money = 1;
-                    }
-
-                    DrawBigSellTicket(1, money, ShopMenu.board.cursor % 5 * 0x28 + 0x16A, ticket_y + ShopMenu.board.cursor / 5 * 0x28, 0x80);
-                }
-
-                break;
-        }
-
-        DrawSellTicket22(0x16A, static_cast<int>(6.0f + ShopMenu.board.y), 0x81, 0x121, 0x80);
-        MenuHelpWinDraw(static_cast<int>(ShopHelpWinPos[0]), static_cast<int>(ShopHelpWinPos[1]), ShopHelpWinW, ShopHelpWinH, 0x80);
-        GetMainMenuRightHelpMsgLangOffset(text_x, text_y);
-        CommonMenuMes2.text_x = static_cast<int>(ShopHelpWinPos[0] + text_x);
-        CommonMenuMes2.text_y = static_cast<int>(ShopHelpWinPos[1] + text_y);
+        SetStorage(values);
     }
+    SetStorageCaption(values);
+    DrawGameScreen(StorageScreen());
+    FinishShopDraw(SHOP_KIND_CHARGE);
+}
 
-    if (ShopMenu.person_state == 2) {
-        ShopPersonDraw(ShopMenu.shop_no);
-    }
+void ItemShopDraw2() {
+    ui::node::ScreenValues &values = ItemShopScreen().Values();
 
+    setbilinear(0);
+    MenuWorldTrans(&MenuCamera);
+    SetShopSteps(values, ShopBackdrop(4));
     if (ShopMenu.ready != 0) {
-        MenuTextureReload(CommonMenuMes2.tex_block);
-        CommonMenuMes2.Step();
-        CommonMenuMes2.DrawMesWin();
-
-        if (ShopHaveItemPt->item_no < ITEM_ATTACH_START) {
-            s8  plate[3] = {6, 7, 8};
-            int mes_no = plate[ShopMenu.side] + 0x4B0;
-
-            if (AtoraNameMes.mes_made != mes_no) {
-                AtoraNameMes.MakeMesWin(mes_no);
-            }
-
-            AtoraNameMes.stay_frame = true;
-            AtoraNameMes.text_x = 0xB4;
-            AtoraNameMes.text_y = SCREEN_HEIGHT - 0x58;
-
-            // The third plate draws further left in language 6.
-            if (GetMenuLangFlag() == LANG_SPANISH && mes_no == 0x4B8) {
-                AtoraNameMes.text_x -= 0x12;
-            }
-
-            AtoraNameMes.Step();
-            AtoraNameMes.DrawMesWin();
-        }
-
-        switch (ShopMenu.talk_mode) {
-            case SHOP_TALK_BUY_PROMPT:
-            case SHOP_TALK_SELL_PROMPT: {
-                s16 prompt[2] = {0x4B4, 0x4B5};
-                int mes_no = prompt[ShopMenu.talk_mode - SHOP_TALK_BUY_PROMPT];
-
-                if (CommonMenuMes1.mes_made != mes_no) {
-                    CommonMenuMes1.MakeMesWin(mes_no);
-                }
-
-                s8 offset[7][2] = {
-                    {0x1E, 0x32},
-                    {0x18, 0x32},
-                    {0x18, 0x32},
-                    {0x18, 0x32},
-                    {0x18, 0x32},
-                    {0x18, 0x32},
-                    {0x18, 0x32}
-                };
-                CommonMenuMes1.text_x = offset[ShopMenu.lang][0] + 0x12C;
-                CommonMenuMes1.text_y = 0xBE;
-
-                if (ShopMenu.talk_mode == SHOP_TALK_SELL_PROMPT) {
-                    CommonMenuMes1.text_x = offset[ShopMenu.lang][1] + 0x64;
-                }
-
-                CommonMenuMes1.stay_frame = true;
-                CommonMenuMes1.Step();
-                CommonMenuMes1.DrawMesWin();
-                break;
-            }
-            default:
-                CommonMenuMes1.stay_frame = false;
-                break;
-        }
+        SetItemShop(values);
     }
-
-    ShopModelMsgFunc(SHOP_KIND_ITEM);
-    ShopFadeoutDraw();
-    setbilinear(1);
+    SetItemShopWords(values);
+    DrawGameScreen(ItemShopScreen());
+    FinishShopDraw(SHOP_KIND_ITEM);
 }
 
 /**

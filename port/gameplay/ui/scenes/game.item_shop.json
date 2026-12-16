@@ -1,0 +1,63 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:item_shop",
+  "root": {
+    "type": "control", "name": "item_shop", "position": [0, 0],
+    "children": [
+      { "type": "game_draw", "name": "behind", "position": [0, 0],
+        "bind": { "draw": "behind" } },
+      { "type": "control", "name": "shop", "position": [0, 0],
+        "bind": { "visible": "is_ready" }, "children": [
+          { "type": "scene", "name": "own", "scene": "game:item_board", "values": "own", "position": [340, 120], "size": [256, 192] },
+          { "type": "scene", "name": "trash", "scene": "game:trash_can", "values": "trash", "position": [562, 268], "size": [48, 48] },
+          { "type": "scene", "name": "money", "scene": "game:money_board", "values": "money", "position": [355, 288], "size": [94, 29] },
+          { "type": "scene", "name": "balance", "scene": "game:shop_balance", "values": "balance", "position": [456, 288], "size": [96, 28] },
+          { "type": "scene", "name": "stock", "scene": "game:shop_board", "values": "stock", "position": [50, 120], "size": [256, 192] },
+          { "type": "scene", "name": "stock_arrows", "scene": "game:page_arrows", "values": "stock_arrows", "position": [56, 66], "size": [242, 24],
+            "bind": { "visible": "has_stock_arrows" } },
+          { "type": "scene", "name": "own_arrows", "scene": "game:page_arrows", "values": "own_arrows", "position": [326, 66], "size": [256, 24],
+            "bind": { "visible": "has_own_arrows" } },
+          { "type": "scene", "name": "moving", "scene": "game:item_icon", "values": "moving", "position": [0, 0], "size": [32, 32],
+            "bind": { "visible": "is_moving" } },
+          { "type": "control", "name": "cursor", "position": [0, 0],
+            "bind": { "visible": "has_cursor" }, "children": [
+              { "type": "scene", "name": "frame", "scene": "game:cursor_frame", "values": "cursor.frame", "position": [0, 0] },
+              { "type": "scene", "name": "held", "scene": "game:held_item", "values": "held", "position": [0, 0],
+                "bind": { "visible": "has_held" } },
+              { "type": "scene", "name": "hand", "scene": "game:cursor_hand", "values": "cursor.hand", "position": [0, 0] }
+            ] },
+          { "type": "texture_rect", "name": "heading", "picture": "retail:shopbrd", "region": [20, 80, 162, 40], "expand": true, "position": [76, 42], "size": [162, 40] },
+          { "type": "scene", "name": "price", "scene": "game:price_tag", "values": "price", "position": [0, 0], "size": [64, 52],
+            "bind": { "visible": "has_price" } },
+          { "type": "scene", "name": "own_tickets", "scene": "game:shop_tickets", "values": "own_tickets", "position": [0, 0] },
+          { "type": "scene", "name": "own_price", "scene": "game:price_tag", "values": "own_price", "position": [0, 0], "size": [64, 52],
+            "bind": { "visible": "has_own_price" } },
+          { "type": "control", "name": "help", "position": [318, 352], "children": [
+              { "type": "scene", "name": "window", "scene": "game:help_window", "values": "help", "position": [0, 0] },
+              { "type": "control", "name": "message", "position": [20, 12], "size": [0, 0] }
+            ] }
+        ] },
+      { "type": "game_draw", "name": "person", "position": [0, 0],
+        "bind": { "draw": "person", "visible": "has_person" } },
+      { "type": "game_draw", "name": "help_text", "position": [0, 0],
+        "bind": { "draw": "help_text", "visible": "is_ready" } },
+      { "type": "game_draw", "name": "caption", "position": [180, 392],
+        "bind": { "draw": "caption", "visible": "has_caption" } },
+      { "type": "game_draw", "name": "buy_prompt", "position": [324, 190],
+        "bind": { "draw": "buy_prompt", "visible": "is_buying" } },
+      { "type": "game_draw", "name": "sell_prompt", "position": [150, 190],
+        "bind": { "draw": "sell_prompt", "visible": "is_selling" } },
+      { "type": "control", "name": "stock_cursor", "position": [64, 122], "size": [38, 38] },
+      { "type": "control", "name": "stock_hand", "position": [34, 132], "size": [32, 32] },
+      { "type": "control", "name": "own_cursor", "position": [354, 122], "size": [38, 38] },
+      { "type": "control", "name": "own_hand", "position": [324, 132], "size": [32, 32] },
+      { "type": "control", "name": "trash_cursor", "position": [580, 262], "size": [38, 38] },
+      { "type": "control", "name": "trash_hand", "position": [550, 272], "size": [32, 32] },
+      { "type": "control", "name": "button_cursor", "position": [208, 280], "size": [100, 38] },
+      { "type": "control", "name": "button_hand", "position": [178, 290], "size": [32, 32] },
+      { "type": "control", "name": "own_landing", "position": [362, 134], "size": [32, 32] },
+      { "type": "control", "name": "stock_start", "position": [52, 148], "size": [32, 32] }
+    ]
+  }
+}

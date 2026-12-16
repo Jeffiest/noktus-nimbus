@@ -1,0 +1,15 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:price_tag",
+  "root": {
+    "type": "control", "name": "price_tag", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "tag", "picture": "retail:shopbrd", "region": [416, 176, 44, 32], "expand": true, "frame_step": [44, 0], "position": [18, 20], "size": [44, 32],
+        "bind": { "frame": "sold" } },
+      { "type": "sprite_number", "name": "money", "picture": "retail:shopbrd", "digits": [320, 176, 8, 12], "overlap": 0, "frame_step": [0, 12], "position": [54, 34],
+        "bind": { "number": "money", "frame": "sold" } }
+    ]
+  }
+}

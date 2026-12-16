@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:shop_balance",
+  "root": {
+    "type": "control", "name": "shop_balance", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "texture_rect", "name": "plate", "picture": "retail:shopbrd", "region": [208, 192, 96, 28], "expand": true, "position": [0, 1], "size": [96, 27] },
+      { "type": "sprite_number", "name": "amount", "picture": "retail:shopbrd", "digits": [0, 220, 12, 12], "overlap": 1, "frame_step": [0, 12], "position": [84, 7],
+        "bind": { "number": "amount", "frame": "sign" } },
+      { "type": "control", "name": "before", "position": [73, 7],
+        "bind": { "position": "before" }, "children": [
+          { "type": "texture_rect", "name": "minus", "picture": "retail:shopbrd", "region": [132, 232, 12, 12], "expand": true, "position": [-12, 0], "size": [12, 12],
+            "bind": { "visible": "owes" } },
+          { "type": "texture_rect", "name": "plus", "picture": "retail:shopbrd", "region": [120, 244, 12, 12], "expand": true, "position": [-12, 0], "size": [12, 12],
+            "bind": { "visible": "gets" } }
+        ] }
+    ]
+  }
+}

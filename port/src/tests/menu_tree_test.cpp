@@ -2227,6 +2227,92 @@ struct RetailGeorama {
         });
     }
 };
+
+// The shops' tickets, their balance and a list's icons as they were drawn before their documents, word for word, what the deal comes to given here.
+struct RetailShop {
+    inline static CTexture *ShopBoard = nullptr;
+    inline static int       bought = 0;
+    inline static int       sold = 0;
+    static int              BuyMoneyCheck2() { return bought; }
+    static int              SellMoneyCheck2() { return sold; }
+
+    static void AddShopIcons(ui::node::Control &parent, short *item_no, unsigned char *value, int count, int x, int y, int clip_top, int clip_bottom, int alpha) {
+        int draw_x = x;
+        int draw_y = y;
+
+        for (int i = 0; i < count; i++) {
+            AddIconParts(parent, item_no[i], draw_x, draw_y, clip_top, clip_bottom, alpha, value[i]);
+            draw_x += 0x28;
+
+            if (i % 5 == 4) {
+                draw_x = x;
+                draw_y += 0x28;
+            }
+        }
+    }
+
+    static void AddSmallSellTicket(ui::node::Control &parent, int selected, int x, int y, int clip_top, int clip_bottom, int alpha) {
+        int draw_x = x + 0x16;
+        int draw_y = y + 0x18;
+        int v = 0xB0;
+        int height = 0xC;
+
+        if (selected) {
+            v = 0xBC;
+        }
+
+        if (!(clip_top < draw_y + 0xC && clip_bottom > draw_y)) {
+            return;
+        }
+
+        MenuTextureClip(draw_y, v, height, clip_top, clip_bottom);
+        AddMenuSprite(parent, ShopBoard, CRect_i_(draw_x, draw_y, 0x10, height), CRect_i_(0x130, v, 0x10, height)).modulate.a = MenuAlpha(alpha);
+    }
+
+    static void AddBigSellTicket(ui::node::Control &parent, int selected, int money, int x, int y, int alpha) {
+        int  draw_x = x + 0x12;
+        int  draw_y = y + 0x14;
+        int  u = 0x1A0;
+        RECT clip = {0x140, 0xB0, 8, 0xC};
+
+        if (selected) {
+            u = 0x1CC;
+            clip.y += 0xC;
+        }
+
+        AddMenuSprite(parent, ShopBoard, CRect_i_(draw_x, draw_y, 0x2C, 0x20), CRect_i_(u, 0xB0, 0x2C, 0x20)).modulate.a = MenuAlpha(alpha);
+        AddMenuNumber(parent, money, draw_x + 0x24, draw_y + 0xE, ShopBoard, clip, 0, alpha);
+    }
+
+    static void AddMoneyCheckBoard2(ui::node::Control &parent, int x, int y, int alpha) {
+        AddMenuSprite(parent, ShopBoard, CRect_i_(x, y + 1, 0x60, 0x1B), CRect_i_(0xD0, 0xC0, 0x60, 0x1C)).modulate.a = MenuAlpha(alpha);
+        int  buy = BuyMoneyCheck2();
+        int  balance = SellMoneyCheck2() - buy;
+        RECT digits = {0, 0xDC, 0xC, 0xC};
+        int  u;
+        int  v;
+
+        if (balance < 0) {
+            digits.y += 0xC;
+            u = 0x84;
+            v = 0xE8;
+        }
+
+        if (balance > 0) {
+            digits.y += 0x18;
+            u = 0x78;
+            v = 0xF4;
+        }
+
+        x += 0x54;
+        y += 7;
+        x = AddMenuNumber(parent, abs(balance), x, y, ShopBoard, digits, 1, alpha);
+
+        if (balance != 0) {
+            AddMenuSprite(parent, ShopBoard, CRect_i_(x - 0xC, y, 0xC, 0xC), CRect_i_(u, v, 0xC, 0xC)).modulate.a = MenuAlpha(alpha);
+        }
+    }
+};
 #pragma clang diagnostic pop
 
 } // namespace
@@ -5110,6 +5196,284 @@ TEST(MenuTree, TheShippedGeoramaPagePlacesItsPartsWhereRetailDrewThem) {
     EXPECT_EQ(names("georama_parts/cursor"), (std::vector<std::string>{"held", "frame", "hand"}));
     EXPECT_EQ(names("georama_parts/board/georama_board"),
               (std::vector<std::string>{"cells", "elements", "tabs", "frame", "scroll_bar", "count", "cell_cursor", "cell_hand", "cell_area"}));
+}
+
+// The shops' tickets, price tags and balance as shipped, and the storage's board with its icons, wherever its rows have scrolled, against the
+// functions they were drawn with before, word for word.
+TEST(MenuTree, TheShippedShopPiecesDrawWhatRetailDrew) {
+    for (const char *name : {"game.item_mark.json", "game.item_icon.json", "game.mark_equipped.json", "game.mark_reserved.json", "game.board_icons.json",
+                             "game.board_cells.json", "game.board_tabs.json", "game.board_frame.json", "game.board_scroll_bar.json", "game.price_tag.json",
+                             "game.shop_tickets.json", "game.shop_balance.json", "game.storage_board.json", "game.shop_board.json"}) {
+        ReadShipped(name);
+    }
+    game::PERSONAL_BOARD panel{};
+    struct Globals {
+        game::PERSONAL_BOARD                  *board = game::PerBoardPt;
+        game::CTexture                        *weapons = game::WepIcon;
+        game::CTexture                        *items = game::ItemIcon;
+        game::CTexture                        *sheet = game::RetailShop::ShopBoard;
+        std::array<game::CTexture, 3>          textures{};
+        decltype(game::TexManager.texture_max) texture_max = game::TexManager.texture_max;
+        Globals() { std::copy_n(&game::TexManager.textures[3], textures.size(), textures.begin()); }
+        ~Globals() {
+            game::PerBoardPt = board;
+            game::WepIcon = weapons;
+            game::ItemIcon = items;
+            game::RetailShop::ShopBoard = sheet;
+            std::copy(textures.begin(), textures.end(), &game::TexManager.textures[3]);
+            game::TexManager.texture_max = texture_max;
+        }
+    } globals;
+    constexpr std::array<const char *, 3> kNames = {"shopbrd", "wepicon", "itemicon"};
+    for (std::size_t i = 0; i < kNames.size(); i++) {
+        game::CTexture &texture = game::TexManager.textures[3 + i];
+        texture = {};
+        texture.block = -1;
+        std::strcpy(texture.name, kNames[i]);
+    }
+    game::TexManager.texture_max = std::max<decltype(game::TexManager.texture_max)>(game::TexManager.texture_max, 6);
+    game::CTexture *const sheet = &game::TexManager.textures[3];
+    game::RetailShop::ShopBoard = sheet;
+    game::WepIcon = &game::TexManager.textures[4];
+    game::ItemIcon = &game::TexManager.textures[5];
+    game::PerBoardPt = &panel;
+    panel.menu_kind = game::PERSONAL_BOARD_ITEM;
+
+    int        pieces = 0;
+    const auto same = [&](const std::function<void(Control &)> &was, GameScreen &now) {
+        RecordingCanvas before;
+        RecordingCanvas after;
+        {
+            const game::ScopedTreeCanvas set(before);
+            game::DrawMenuTree(was);
+        }
+        {
+            const game::ScopedTreeCanvas set(after);
+            game::DrawGameScreen(now);
+        }
+        ASSERT_EQ(after.ops.size(), before.ops.size());
+        for (std::size_t i = 0; i < before.ops.size(); i++) {
+            SCOPED_TRACE(std::format("piece {}, {}", i, before.ops[i].kind));
+            const RecordingCanvas::Op &a = after.ops[i];
+            const RecordingCanvas::Op &b = before.ops[i];
+            ASSERT_EQ(a.kind, b.kind);
+            ASSERT_TRUE(a.picture == b.picture || (b.picture == GamePicture(sheet).id && a.picture == MenuPicture("shopbrd").id));
+            ASSERT_EQ(a.rect, b.rect);
+            ASSERT_EQ(a.source, b.source);
+            ASSERT_EQ(a.color, b.color);
+            ASSERT_EQ(a.corners, b.corners);
+            pieces++;
+        }
+    };
+
+    GameScreen tag("game:price_tag");
+    for (const int money : {0, 1, 45, 999, 2500, 65535}) {
+        for (const bool sold : {false, true}) {
+            game::SetPriceTag(tag.Values(), "", sold, money, 74, 166);
+            same([&](Control &parent) { game::RetailShop::AddBigSellTicket(parent, sold, money, 74, 166, 0x80); }, tag);
+        }
+    }
+
+    GameScreen balance("game:shop_balance");
+    for (const int sum : {0, 1, -1, 10, -99, 1234, -65535}) {
+        game::RetailShop::bought = sum < 0 ? 500 - sum : 500;
+        game::RetailShop::sold = sum < 0 ? 500 : 500 + sum;
+        game::SetShopBalance(balance.Values(), "", sum);
+        balance.Values().Set("position", Vec2{0x1C8, 0x120});
+        // Nothing to pay or get: retail left its sign's place unset, and drew none.
+        same([&](Control &parent) { game::RetailShop::AddMoneyCheckBoard2(parent, 0x1C8, 0x120, 0x80); }, balance);
+    }
+
+    GameScreen tickets("game:shop_tickets");
+    const auto ticket = [](int cell) { return cell % 4 == 1 ? -1 : cell % 3 == 0 ? 1 : 0; };
+    for (int y = 133; y > 133 - 18 * 40; y -= 7) {
+        SCOPED_TRACE(y);
+        game::SetShopTickets(tickets.Values(), "", 362, y, 0, 100, 0x81, 0x121, ticket);
+        same(
+            [&](Control &parent) {
+                for (int cell = 0; cell < 100; cell++) {
+                    if (ticket(cell) >= 0) {
+                        game::RetailShop::AddSmallSellTicket(parent, ticket(cell), 362 + cell % 5 * 40, y + cell / 5 * 40, 0x81, 0x121, 0x80);
+                    }
+                }
+            },
+            tickets);
+        if (HasFatalFailure()) {
+            return;
+        }
+    }
+
+    // The storage's: a page of weapons, attachments with their numbers and spheres with weapons.
+    std::array<s16, 60> items{};
+    std::array<u8, 60>  numbers{};
+    for (std::size_t i = 0; i < items.size(); i++) {
+        const int kind = static_cast<int>(i) % 5;
+        items[i] = static_cast<s16>(i >= 30 || kind == 4 ? -1
+                                    : kind == 0         ? game::ITEM_WEAPON_START + static_cast<int>(i)
+                                    : kind == 1         ? game::ITEM_ATTACH_ATTACK
+                                    : kind == 2         ? game::ITEM_ATTACH_SYNTHESIS_SPHERE
+                                                        : game::ITEM_DUNGEON_START + static_cast<int>(i));
+        numbers[i] = static_cast<u8>(kind == 1 ? 3 : 0);
+    }
+    GameScreen board("game:storage_board");
+    for (int page = 0; page < 3; page++) {
+        panel.page = page;
+        for (int row_y = 138; row_y > 138 - 9 * 40; row_y -= 9) {
+            SCOPED_TRACE(std::format("page {} row {}", page, row_y));
+            float scroll = 150.0f;
+            board.Values().Set("position", Vec2{0x32, 0x84});
+            board.Values().Set("room", 60.0);
+            board.Values().Set("held", 17.0);
+            game::SetGoodsBoard(board.Values(), "", 0x32, 0x84, row_y, 0x32 + 0x18, 60, 60, scroll, 2, sheet,
+                                [&](int cell) { return game::BoardItem{items[static_cast<std::size_t>(cell)], numbers[static_cast<std::size_t>(cell)]}; });
+            game::SetItemTabs(board.Values(), "tabs.", page, sheet);
+            float retail_scroll = 150.0f;
+            same(
+                [&](Control &parent) {
+                    constexpr int x = 0x32;
+                    constexpr int y = 0x84;
+                    game::AddPersonalBoardCells(parent, 0, x + 0x14, row_y, y + 9, y + 0xA9, sheet, 0x80);
+                    game::RetailShop::AddShopIcons(parent, items.data(), numbers.data(), 60, x + 0x18, row_y + 6, y + 9, y + 0xA9, 0x80);
+                    game::AddPersonalBoardTag(parent, page, x, y, sheet, 1, 0x80);
+                    game::AddPersonalBoardFrame(parent, x, y, sheet, 0x80);
+                    game::AddPersonalBoardScrollBar(parent, 60, x, y, retail_scroll, 2, sheet, 0x80);
+                    game::AddMenuSprite(parent, sheet, game::CRect_i_(x + 0xD2, y - 0x27, 0x30, 0x2F), game::CRect_i_(0x100, 0x90, 0x30, 0x30));
+                    const game::RECT digits = {0x90, 0xDC, 12, 13};
+                    game::AddMenuNumber(parent, 60, x + 0xF7, y - 0xE, sheet, digits, 1, 0x80);
+                    game::AddMenuNumber(parent, 17, x + 0xF2, y - 0x22, sheet, digits, 1, 0x80);
+                },
+                board);
+            EXPECT_EQ(scroll, retail_scroll);
+            if (HasFatalFailure()) {
+                return;
+            }
+        }
+    }
+    // The item shop's, its tickets, heading and button, up and pressed.
+    GameScreen goods("game:shop_board");
+    for (const bool pressed : {false, true}) {
+        float           scroll = 150.0f;
+        float           retail_scroll = 150.0f;
+        constexpr int   x = 0x32;
+        constexpr int   y = 0x78;
+        constexpr int   row_y = 97;
+        const auto      item = [&](int cell) { return game::BoardItem{items[static_cast<std::size_t>(cell)], numbers[static_cast<std::size_t>(cell)]}; };
+        goods.Values().Set("position", Vec2{x, y});
+        goods.Values().Set("pressed", pressed ? 1.0 : 0.0);
+        game::SetGoodsBoard(goods.Values(), "", x, y, row_y, x + 0x16, 30, 30, scroll, 1, sheet, item);
+        game::SetShopTickets(goods.Values(), "tickets.", 0x16, row_y + 6, y, 30, y + 9, y + 0xA9, ticket);
+        same(
+            [&](Control &parent) {
+                game::AddPersonalBoardCells(parent, 0, x + 0x14, row_y, y + 9, y + 0xA9, sheet, 0x80);
+                game::RetailShop::AddShopIcons(parent, items.data(), numbers.data(), 30, x + 0x16, row_y + 6, y + 9, y + 0xA9, 0x80);
+                for (int cell = 0; cell < 30; cell++) {
+                    if (ticket(cell) >= 0) {
+                        game::RetailShop::AddSmallSellTicket(parent, ticket(cell), x + 0x16 + cell % 5 * 40, row_y + 6 + cell / 5 * 40, y + 9, y + 0xA9, 0x80);
+                    }
+                }
+                game::AddMenuSprite(parent, sheet, game::CRect_i_(x, y - 0x13, 0x80, 0x14), game::CRect_i_(0x100, 0x7C, 0x80, 0x14));
+                game::AddMenuSprite(parent, sheet, game::CRect_i_(x + 0x80, y - 0x13, 0x80, 0x14), game::CRect_i_(0x180, 0x1C, 0x80, 0x14));
+                game::AddPersonalBoardFrame(parent, x, y, sheet, 0x80);
+                game::AddPersonalBoardScrollBar(parent, 30, x, y, retail_scroll, 1, sheet, 0x80);
+                game::AddMenuSprite(parent, sheet, game::CRect_i_(x + 0xA8, y + 0xAA, 0x60, 0x20), game::CRect_i_(pressed ? 0x190 : 0x130, 0x90, 0x60, 0x20));
+            },
+            goods);
+    }
+    EXPECT_GT(pieces, 5000);
+}
+
+// The item shop and the storage as shipped: their parts and their cursor's places where retail had them, in its order.
+TEST(MenuTree, TheShippedShopsPlaceTheirPartsWhereRetailDrewThem) {
+    const std::filesystem::path scenes = std::filesystem::path(__FILE__).parent_path().parent_path().parent_path() / "gameplay/ui/scenes";
+    std::vector<std::string>    left;
+    for (const auto &entry : std::filesystem::directory_iterator(scenes)) {
+        left.push_back(entry.path().filename().string());
+    }
+    for (std::size_t tries = 0; !left.empty() && tries < 20; tries++) {
+        std::erase_if(left, [](const std::string &name) {
+            try {
+                ReadShipped(name.c_str());
+                return true;
+            } catch (const std::exception &) {
+                return false; // A part it names isn't read yet.
+            }
+        });
+    }
+    EXPECT_TRUE(left.empty()) << left.front();
+
+    const auto names = [](GameScreen &screen, const std::string &path) {
+        std::vector<std::string> order;
+        const auto              *control = screen.Tree()->Find<Control>(path);
+        for (std::size_t i = 0; control != nullptr && i < control->ChildCount() && !control->Child(i).Name().ends_with("_cursor"); i++) {
+            order.push_back(control->Child(i).Name());
+        }
+        return order;
+    };
+    struct Page {
+        const char *name;
+        const char *boards;
+        float       board_y;
+        float       cursor_y; // ShopCurDraw's.
+    };
+    for (const Page &page : {Page{"item_shop", "shop", 0x78, 0x84}, Page{"storage", "storage", 0x84, 0x90}}) {
+        SCOPED_TRACE(page.name);
+        GameScreen screen(std::format("game:{}", page.name));
+        const auto place = [&](const std::string &path) { return screen.PlaceOf(std::format("{}/{}", page.name, path)); };
+        const auto part = [&](const std::string &path) {
+            const Rect2 at = place(std::format("{}/{}", page.boards, path));
+            return Vec2{at.x, at.y};
+        };
+        EXPECT_EQ(part("own"), (Vec2{0x154, page.board_y}));
+        EXPECT_EQ(part("stock"), (Vec2{0x32, page.board_y}));
+        EXPECT_EQ(part("trash"), (Vec2{0x232, page.board_y + 0x94}));
+        EXPECT_EQ(part("money"), (Vec2{0x163, page.board_y + 0xA8}));
+        EXPECT_EQ(part("heading"), (Vec2{0x4C, 0x2A}));
+        EXPECT_EQ(part("stock_arrows"), (Vec2{0x38, 66}));
+        EXPECT_EQ(part("own_arrows"), (Vec2{0x146, 66}));
+        EXPECT_EQ(part("help"), (Vec2{318, 352}));
+        // Retail's own sums: the hand at the board's cell, the frame 30 right and 10 up from it; the trash can from the player's board.
+        for (const auto &[side, x] : {std::pair{"stock", 0x22}, std::pair{"own", 0x144}}) {
+            const float hand_x = static_cast<float>(x);
+            const Rect2 hand = place(std::string(side) + "_hand");
+            EXPECT_EQ((Vec2{hand.x, hand.y}), (Vec2{hand_x, page.cursor_y}));
+            EXPECT_EQ(place(std::string(side) + "_cursor"), (Rect2{hand_x + 0x1E, page.cursor_y - 0xA, 0x26, 0x26}));
+        }
+        EXPECT_EQ(place("trash_cursor"), (Rect2{0x144 + 0xE2 + 0x1E, page.cursor_y + 0x8C - 0xA, 0x26, 0x26}));
+        const Rect2 landing = place("own_landing");
+        EXPECT_EQ((Vec2{landing.x, landing.y}), (Vec2{0x16A, page.cursor_y + (page.board_y == 0x78 ? 2.0f : 0.0f)}));
+        const Rect2 start = place("stock_start");
+        EXPECT_EQ((Vec2{start.x, start.y}), (Vec2{0x34, 0x94}));
+        const Rect2 trash = place("trash_hand");
+        EXPECT_EQ((Vec2{trash.x, trash.y}), (Vec2{0x144 + 0xE2, page.cursor_y + 0x8C}));
+        const Rect2 help = place(std::format("{}/help/message", page.boards));
+        EXPECT_EQ((Vec2{help.x, help.y}), (Vec2{318 + 20, 352 + 12}));
+    }
+    const auto corner = [](GameScreen &screen, const std::string &path) {
+        const Rect2 at = screen.PlaceOf(path);
+        return Vec2{at.x, at.y};
+    };
+    GameScreen shop("game:item_shop");
+    EXPECT_EQ(shop.PlaceOf("item_shop/button_cursor"), (Rect2{0x22 + 0x90 + 0x1E, 0x84 + 0x9E - 0xA, 0x64, 0x26}));
+    EXPECT_EQ(corner(shop, "item_shop/button_hand"), (Vec2{0x22 + 0x90, 0x84 + 0x9E}));
+    EXPECT_EQ(corner(shop, "item_shop/shop/balance"), (Vec2{0x1C8, 0x120}));
+    EXPECT_EQ(corner(shop, "item_shop/caption"), (Vec2{0xB4, 480 - 0x58}));
+    EXPECT_EQ(corner(shop, "item_shop/buy_prompt"), (Vec2{0x18 + 0x12C, 0xBE}));
+    EXPECT_EQ(corner(shop, "item_shop/sell_prompt"), (Vec2{0x32 + 0x64, 0xBE}));
+    EXPECT_EQ(shop.PlaceOf("item_shop/shop/stock/shop_board/button"), (Rect2{0x32 + 0xA8, 0x78 + 0xAA, 0x60, 0x20}));
+    EXPECT_EQ(names(shop, "item_shop"), (std::vector<std::string>{"behind", "shop", "person", "help_text", "caption", "buy_prompt", "sell_prompt"}));
+    EXPECT_EQ(names(shop, "item_shop/shop"), (std::vector<std::string>{"own", "trash", "money", "balance", "stock", "stock_arrows", "own_arrows", "moving", "cursor",
+                                                                       "heading", "price", "own_tickets", "own_price", "help"}));
+    EXPECT_EQ(names(shop, "item_shop/shop/cursor"), (std::vector<std::string>{"frame", "held", "hand"}));
+    GameScreen storage("game:storage");
+    EXPECT_EQ(corner(storage, "storage/stock_landing"), (Vec2{0x3E, 0x90}));
+    EXPECT_EQ(corner(storage, "storage/own_start"), (Vec2{0x156, 0x94}));
+    EXPECT_EQ(corner(storage, "storage/stock_caption"), (Vec2{0xB4, 480 - 0x5E}));
+    EXPECT_EQ(corner(storage, "storage/own_caption"), (Vec2{0xB4, 480 - 0x5E}));
+    EXPECT_EQ(corner(storage, "storage/storage/put_prompt"), (Vec2{0x96, 0xBE}));
+    EXPECT_EQ(corner(storage, "storage/storage/take_prompt"), (Vec2{0x14A, 0xBE}));
+    EXPECT_EQ(names(storage, "storage"), (std::vector<std::string>{"behind", "storage", "person", "help_text", "stock_caption", "own_caption"}));
+    EXPECT_EQ(names(storage, "storage/storage"), (std::vector<std::string>{"own", "trash", "money", "stock", "stock_arrows", "own_arrows", "cursor", "heading",
+                                                                           "moving", "put_prompt", "take_prompt", "help"}));
 }
 
 // A game screen keeps its texts to their values as it draws, and is made again in another language.

@@ -1,0 +1,21 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:storage_board",
+  "root": {
+    "type": "control", "name": "storage_board", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "scene", "name": "cells", "scene": "game:board_cells", "values": "cells", "position": [0, 0] },
+      { "type": "scene", "name": "icons", "scene": "game:board_icons", "values": "icons", "position": [0, 0] },
+      { "type": "scene", "name": "tabs", "scene": "game:board_tabs", "values": "tabs", "position": [0, 0] },
+      { "type": "scene", "name": "frame", "scene": "game:board_frame", "values": "frame", "position": [0, 0] },
+      { "type": "scene", "name": "scroll_bar", "scene": "game:board_scroll_bar", "values": "scroll_bar", "position": [0, 0] },
+      { "type": "texture_rect", "name": "badge", "picture": "retail:shopbrd", "region": [256, 144, 48, 48], "expand": true, "position": [210, -39], "size": [48, 47] },
+      { "type": "sprite_number", "name": "room", "picture": "retail:shopbrd", "digits": [144, 220, 12, 13], "overlap": 1, "position": [247, -14],
+        "bind": { "number": "room" } },
+      { "type": "sprite_number", "name": "held", "picture": "retail:shopbrd", "digits": [144, 220, 12, 13], "overlap": 1, "position": [242, -34],
+        "bind": { "number": "held" } }
+    ]
+  }
+}

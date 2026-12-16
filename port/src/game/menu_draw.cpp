@@ -2057,12 +2057,6 @@ int PersonalRetMax(int board_mode) {
     }
 }
 
-namespace {
-
-void SetItemBoard(node::ScreenValues &values, const std::string &under, int x, int y, int cells_x, int row_y, int page, int alpha);
-
-} // namespace
-
 // An item board (game:item_board) at x and y, its cells from cells_x and row_y on, where its top row has scrolled to.
 void DrawItemBoard(int x, int y, int cells_x, int row_y, int page, int alpha) {
     static node::GameScreen screen("game:item_board");
@@ -2269,7 +2263,7 @@ namespace {
 
 // The item board's three tabs, the others' behind the page's own, and its name over it but where the caller draws one of its own (a shop's,
 // which gives the shift its name would have had).
-void SetItemTabs(node::ScreenValues &values, const std::string &under, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
+void SetTabs(node::ScreenValues &values, const std::string &under, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
     const int bright = PerBoardPt->menu_kind == PERSONAL_BOARD_WEAPON_ATTACH ? 0x40 : 0x80;
 
     SetBoardPart(values, under, x, y, texture, alpha);
@@ -2285,7 +2279,7 @@ void SetItemTabs(node::ScreenValues &values, const std::string &under, int tag, 
 
 void AddItemTabs(node::Control &parent, int tag, int x, int y, CTexture *texture, int shift, int alpha) {
     static node::GameScreen screen("game:board_tabs");
-    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetItemTabs(values, "", tag, x, y, texture, shift, alpha); });
+    AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetTabs(values, "", tag, x, y, texture, shift, alpha); });
 }
 
 // The Georama parts' tabs, one a village reached, in the order retail lays them over one another: up to the page's own, then down to it from
@@ -2514,8 +2508,49 @@ void AddBoardCells(node::Control &parent, int mark, int x, int y, int top, int b
     AddGameScreen(parent, screen, [=](node::ScreenValues &values) { SetBoardCells(values, "", 0, 0, mark, x, y, top, bottom, texture, alpha); });
 }
 
-// The values of a whole item board (game:item_board) at `under` in a screen's, standing at x and y on the screen: each part of it under its own
-// name, placed from there.
+// The grid's values (game:board_icons) for a list of a shop's own, with no marks: `item` gives the one in a cell and its number or weapon.
+void SetListIcons(node::ScreenValues &values, const std::string &under, int left, int above, int count, int x, int y, int top, int bottom, int alpha,
+                  const std::function<BoardItem(int)> &item) {
+    int first = 0;
+    while (first * 5 < count && y + first * 40 < top - 35) {
+        first++;
+    }
+
+    const auto &names = BoardIconNames(under);
+    int         shown = 0;
+    for (int row = first; row * 5 < count && y + row * 40 < bottom + 4 && shown < static_cast<int>(names.size()); row++, shown++) {
+        const BoardRowNames &at = names[static_cast<std::size_t>(shown)];
+        const int            cells = std::min(count - row * 5, 5);
+        values.Set(at.count, static_cast<double>(cells));
+
+        for (int i = 0; i < cells; i++) {
+            const BoardCellNames &cell = at.cells[static_cast<std::size_t>(i)];
+            const BoardItem       it = item(row * 5 + i);
+            values.Set(cell.is_equipped, false);
+            values.Set(cell.is_reserved, false);
+            values.Set(cell.has_icon, dc::game::SetItemIcon(values, cell.icon, it.item_no, y + row * 40, top, bottom, alpha, it.number));
+        }
+    }
+
+    values.Set(under + "position", node::Vec2{static_cast<float>(x - left), static_cast<float>(y + first * 40 - above)});
+    values.Set(under + "rows", static_cast<double>(shown));
+}
+
+} // namespace
+
+void SetItemTabs(node::ScreenValues &values, const std::string &under, int page, CTexture *texture) { SetTabs(values, under, page, 0, 0, texture, 1, 0x80); }
+
+void SetGoodsBoard(node::ScreenValues &values, const std::string &under, int x, int y, int row_y, int icons_x, int cells, int rows_of, float &scroll, int top_row,
+                   CTexture *texture, const std::function<BoardItem(int)> &item) {
+    const int top = y + 9;
+    const int bottom = top + 0xA0;
+
+    SetBoardCells(values, under + "cells.", x, y, 0, x + 0x14, row_y, top, bottom, texture, 0x80);
+    SetListIcons(values, under + "icons.", x, y, cells, icons_x, row_y + 6, top, bottom, 0x80, item);
+    SetBoardPart(values, under + "frame.", 0, 0, texture, 0x80);
+    SetBoardScrollBar(values, under + "scroll_bar.", rows_of, 0, y, y, scroll, top_row, texture, 0x80);
+}
+
 void SetItemBoard(node::ScreenValues &values, const std::string &under, int x, int y, int cells_x, int row_y, int page, int alpha) {
     const int count = PersonalRetMax(page);
     const int top = y + 9;
@@ -2523,13 +2558,11 @@ void SetItemBoard(node::ScreenValues &values, const std::string &under, int x, i
 
     SetBoardCells(values, under + "cells.", x, y, page == BOARD_PAGE_WEAPON ? 2 : 0, cells_x, row_y, top, bottom, PerBoardTex, alpha);
     SetBoardIcons(values, under + "icons.", x, y, page, count, cells_x + 2, row_y + 6, top, bottom, alpha);
-    SetItemTabs(values, under + "tabs.", page, 0, 0, PerBoardTex, 0, alpha);
+    SetTabs(values, under + "tabs.", page, 0, 0, PerBoardTex, 0, alpha);
     SetBoardPart(values, under + "frame.", 0, 0, PerBoardTex, alpha);
     SetBoardScrollBar(values, under + "scroll_bar.", count, 0, y, y, PerBoardPt->scroll, PerBoardPt->top_row, PerBoardTex, alpha);
     SetBoardCount(values, under + "count.", count, 0, 0, PerBoardTex, alpha);
 }
-
-} // namespace
 
 void SetGeoramaBoard(node::ScreenValues &values, const std::string &under, int x, int y, int row_y, int page, bool has_elements, int alpha) {
     const int count = PersonalRetMax(page);

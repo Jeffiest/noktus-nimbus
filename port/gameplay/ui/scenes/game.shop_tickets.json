@@ -1,0 +1,17 @@
+{
+  "schema_version": 2,
+  "kind": "ui_scene",
+  "id": "game:shop_tickets",
+  "root": {
+    "type": "control", "name": "shop_tickets", "position": [0, 0],
+    "bind": { "position": "position" },
+    "children": [
+      { "type": "control", "name": "row", "repeat": { "over": "rows", "max": 6, "step": [0, 40] }, "position": [0, 0], "children": [
+          { "type": "control", "name": "cell", "repeat": { "over": "cells", "max": 5, "step": [40, 0] }, "position": [0, 0], "children": [
+              { "type": "texture_rect", "name": "ticket", "picture": "retail:shopbrd", "region": [304, 176, 16, 12], "expand": true, "frame_step": [0, 12], "position": [22, 24], "size": [16, 12],
+                "bind": { "visible": "marked", "frame": "sold", "rows": "cut" } }
+            ] }
+        ] }
+    ]
+  }
+}
